@@ -7,12 +7,29 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="合成大奶娃">
-<meta name="description" content="合成大奶娃 · 纯前端小游戏：拖动瞄准、松手投放，相同的撞在一起合成更大的一只。">
+<meta name="apple-mobile-web-app-title" content="合成大奶娃：无限火力">
+<meta name="application-name" content="合成大奶娃：无限火力">
+<meta name="description" content="把两只奶蛙相撞，从 v1 一路合到神奶蛙！《合成大奶娃：无限火力》加入肉鸽三选一：42 张增强卡牌、连击倍率、必杀风暴、炸弹奶蛙、金奶蛙轮番轰炸，越合越炸裂。纯网页打开即玩，手机也能爽。">
+<meta name="keywords" content="合成大奶娃,无限火力,合成大西瓜,奶蛙,肉鸽,合成小游戏,网页小游戏,在线小游戏">
+<link rel="canonical" href="https://naiwagame.cc.cd/">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%90%B8</text></svg>">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="合成大奶娃：无限火力">
+<meta property="og:title" content="合成大奶娃：无限火力 · 奶蛙肉鸽合成小游戏">
+<meta property="og:description" content="两只奶蛙相撞升级，从 v1 一路合到神奶蛙！42 张增强卡牌三选一，连击、必杀风暴、炸弹奶蛙轮番轰炸，越合越炸裂。">
+<meta property="og:url" content="https://naiwagame.cc.cd/">
+<meta property="og:image" content="https://naiwagame.cc.cd/assets/og-cover.jpg">
+<meta property="og:image:width" content="700">
+<meta property="og:image:height" content="390">
+<meta property="og:image:alt" content="《合成大奶娃：无限火力》肉鸽三选一增强卡牌界面">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="合成大奶娃：无限火力">
+<meta name="twitter:description" content="两只奶蛙相撞升级，从 v1 一路合到神奶蛙！42 张增强卡牌三选一，连击、必杀风暴、炸弹奶蛙轮番轰炸，越合越炸裂。">
+<meta name="twitter:image" content="https://naiwagame.cc.cd/assets/og-cover.jpg">
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
-<title>合成大奶娃</title>
-<link rel="stylesheet" href="style.css?v=8">
+<title>合成大奶娃：无限火力 · 奶蛙肉鸽合成小游戏</title>
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 
@@ -20,7 +37,7 @@
 
   <!-- ===== 游戏区 ===== -->
   <section class="stage" id="stage">
-    <canvas id="game" aria-label="合成大奶娃游戏区域"></canvas>
+    <canvas id="game" aria-label="合成大奶娃：无限火力 游戏区域"></canvas>
 
     <!-- 复活币：浮在棋盘左上角。
          刻意不放进顶部信息条 —— 手机上面板是横向 flex，
@@ -97,8 +114,8 @@
   <aside class="panel">
 
     <header class="panel-head">
-      <h1>合成大奶娃</h1>
-      <p class="subtitle">相同的撞在一起，越合越大</p>
+      <h1><span class="h1-name">合成大奶娃：</span><span class="h1-fire">无限火力</span></h1>
+      <p class="subtitle">撞出神奶蛙 · 肉鸽三选一 · 越合越炸裂</p>
     </header>
 
     <div class="stats">
@@ -136,9 +153,11 @@
 
     <p class="tips">
       移动瞄准 · 点击 / 松手投放 · ←→ 微调<br>
-      空格投放 · E 大招 · R 重开<br>
-      <strong>三选一增强</strong>：可重抽 / 封禁 / 跳过 +80 分<br>
-      每 <strong>3000 分</strong>攒一枚<strong>复活币</strong>
+      空格投放 · E 必杀风暴 · R 重开<br>
+      <strong>两只奶蛙相撞升级</strong>，一路合到神奶蛙！<br>
+      分数到线<strong>三选一</strong> · 42 张卡牌 · 连击叠倍率<br>
+      可重抽 / 封禁 / 跳过 +80 · 炸弹 / 金奶蛙<br>
+      每 3000 分一枚复活币
     </p>
 
   </aside>
@@ -171,7 +190,7 @@
              alt="xxliam 的头像" decoding="async">
         <div class="author-info">
           <h3 class="author-head"><span class="author-name">xxliam</span><span class="author-tag">改编者</span></h3>
-          <p class="author-bio">个人站「xxliam的小站」站长，也是本站 /naiwa/ 改编版的维护者，为合成大奶蛙增加了肉鸽机制。</p>
+          <p class="author-bio">个人站「xxliam的小站」站长，《合成大奶娃：无限火力》的作者。在原作基础上加入了肉鸽三选一增强（42 张卡牌）、连击、必杀风暴、炸弹与金奶蛙等玩法。</p>
           <p class="author-links">
             <a href="https://github.com/xxliam" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="https://xxliam.github.io/" target="_blank" rel="noopener noreferrer">个人站</a>
