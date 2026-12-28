@@ -29,7 +29,7 @@
   }
 
   function bind() {
-    ['aboutBtn', 'aboutBtn2'].forEach((id) => {
+    ['aboutBtn', 'aboutBtn2', 'startAboutBtn'].forEach((id) => {   /* startAboutBtn = 开始页圆钮：作者 */
       const btn = $(id);
       if (btn) btn.addEventListener('click', open);
     });

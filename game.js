@@ -123,6 +123,7 @@
   const startScreenEl = document.getElementById('startScreen');
   const startBtn      = document.getElementById('startBtn');
   const startHintEl   = document.getElementById('startHint');
+  const startSettingsBtn = document.getElementById('startSettingsBtn');
   const overlayEl     = document.getElementById('overlay');
   const revivePromptEl = document.getElementById('revivePrompt');
   const overPanelEl    = document.getElementById('overPanel');
@@ -3079,6 +3080,7 @@
   }
 
   if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
+  if (startSettingsBtn) startSettingsBtn.addEventListener('click', openSettings);   /* 开始页圆钮：设置 */
   if (volumeRange) {
     volumeRange.addEventListener('input', () => {
       Sound.setVolume(parseInt(volumeRange.value, 10) / 100);

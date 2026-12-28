@@ -1358,7 +1358,8 @@ body {
 .start-screen {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  /* 低于 .modal 的 z-index:20：开始页打开设置/作者弹窗时，弹窗能盖在它上面 */
+  z-index: 18;
   display: none;
   place-items: center;
   padding: calc(20px + var(--safe-t)) 20px calc(20px + var(--safe-b));
@@ -1371,8 +1372,16 @@ body {
 
 .start-screen.show { display: grid; }
 
-.start-card {
+.start-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   width: min(400px, 100%);
+}
+
+.start-card {
+  width: 100%;
   padding: 30px 24px 26px;
   border-radius: 28px;
   text-align: center;
@@ -1476,10 +1485,67 @@ body {
   color: var(--ink-soft);
 }
 
+/* 开始页框框下面的两个圆形按钮：左设置 / 右作者 */
+.start-tools {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 30px;
+}
+
+.start-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.start-round {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .95);
+  border-radius: 50%;
+  font: inherit;
+  font-size: 23px;
+  line-height: 1;
+  color: var(--ink);
+  cursor: pointer;
+  background: rgba(255, 252, 246, .92);
+  box-shadow: 0 10px 24px rgba(126, 84, 44, .18), inset 0 1px 0 rgba(255, 255, 255, .9);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+
+.start-round:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(126, 84, 44, .24), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.start-round:active { transform: translateY(1px) scale(.96); }
+.start-round .ios-haptic-pad { border-radius: 50%; }
+
+.start-tool-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--ink-soft);
+}
+
 @media (max-height: 640px) {
   .start-card { padding: 20px 20px 18px; }
   .start-emoji { font-size: 44px; }
   .start-points { margin-bottom: 14px; padding: 10px 14px; gap: 5px; }
+  .start-wrap { gap: 12px; }
+}
+
+/* 矮屏 / 横屏：改成顶部对齐，内容超高时可以完整滚动，不会把顶部裁掉 */
+@media (max-height: 560px) {
+  .start-screen { place-items: start center; }
+  .start-wrap { padding: 8px 0 16px; }
+  .start-tools { gap: 24px; }
+  .start-round { width: 50px; height: 50px; font-size: 21px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

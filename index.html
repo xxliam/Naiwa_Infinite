@@ -31,12 +31,13 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶娃：无限火力 · 奶蛙肉鸽合成小游戏</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
 <!-- ===== 开始页（A 方案：必须点真实按钮，在 click 里开启音频后才进入游戏） ===== -->
 <div class="start-screen show" id="startScreen" role="dialog" aria-modal="true" aria-labelledby="startTitle" aria-hidden="false">
+  <div class="start-wrap">
   <div class="start-card">
     <div class="start-emoji" aria-hidden="true">🐸</div>
     <p class="start-kicker">奶蛙肉鸽合成小游戏</p>
@@ -49,6 +50,19 @@
     </ul>
     <button class="start-btn" id="startBtn" type="button">▶ 开始游戏</button>
     <p class="start-note" id="startHint">点击开始后即开启音效</p>
+  </div>
+
+  <!-- 开始页圆钮：左设置 / 右作者，弹出与游戏中相同的弹窗 -->
+  <div class="start-tools">
+    <div class="start-tool">
+      <button class="start-round" id="startSettingsBtn" type="button" aria-label="设置" title="设置">⚙️</button>
+      <span class="start-tool-label" aria-hidden="true">设置</span>
+    </div>
+    <div class="start-tool">
+      <button class="start-round" id="startAboutBtn" type="button" aria-label="作者" title="作者">👥</button>
+      <span class="start-tool-label" aria-hidden="true">作者</span>
+    </div>
+  </div>
   </div>
 </div>
 
@@ -300,8 +314,8 @@
 <script src="assets/naiwa/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/naiwa/blur.js"></script>
-<script src="game.js?v=20"></script>
+<script src="game.js?v=21"></script>
 <!-- 作者简介 -->
-<script src="about.js?v=2"></script>
+<script src="about.js?v=3"></script>
 </body>
 </html>
