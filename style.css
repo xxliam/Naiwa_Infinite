@@ -234,11 +234,21 @@ body {
 /* 复活币：浮在棋盘左上角的小胶囊。
    刻意不放进 .stats —— 手机上面板是横向 flex，多一个卡片会把分数卡挤到
    52px 宽还折行（实测面板从 66px 涨到 102px，整个版式被顶开）。 */
-.revive-chip {
+/* 棋盘左上角徽章列：连击 / 复活币 / 护盾 / 暴击排成一列，
+   整体贴在棋盘框的左上角（连击排最上面，不再停在警戒线上方）。 */
+.corner-badges {
   position: absolute;
   left: 10px;
   top: 10px;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.revive-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1190,10 +1200,6 @@ body {
 
 /* ---- 不屈护盾徽章（浮在棋盘左上角，复活币下方） ---- */
 .shield-chip {
-  position: absolute;
-  left: 10px;
-  top: 44px;
-  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1214,10 +1220,6 @@ body {
 
 /* ---- 暴击徽章（护盾下方） ---- */
 .crit-chip {
-  position: absolute;
-  left: 10px;
-  top: 78px;
-  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1280,12 +1282,8 @@ body {
   opacity: .94;
 }
 
-/* ---- 连击徽章（暴击下方） ---- */
+/* ---- 连击徽章：固定在棋盘框左上角最上面 ---- */
 .combo-chip {
-  position: absolute;
-  left: 10px;
-  top: 112px;
-  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 3px;
