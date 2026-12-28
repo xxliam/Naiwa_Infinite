@@ -2280,7 +2280,7 @@
       startScreenEl.classList.add('show');
       startScreenEl.setAttribute('aria-hidden', 'false');
     }
-    if (startHintEl) startHintEl.textContent = '点击开始后即开启音效';
+    if (startHintEl) startHintEl.textContent = '点击后立刻开始游戏';
   }
 
   function hideStartScreen() {
@@ -2308,7 +2308,7 @@
       reset();                 /* reset 里 closeCardPick 会把 paused 放回 false */
       Sound.card();            /* 确认音：听见「叮」说明音效已就绪 */
       scheduleV10Load();       /* v10 笑声趁空闲开始加载（不占首屏） */
-      if (startHintEl) startHintEl.textContent = '点击开始后即开启音效';
+      if (startHintEl) startHintEl.textContent = '点击后立刻开始游戏';
     };
     const c = Sound.ctx;
     if (!c || c.state === 'running') { finish(); return; }
