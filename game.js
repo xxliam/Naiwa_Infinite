@@ -120,6 +120,9 @@
   const volumeValue   = document.getElementById('volumeValue');
   const resetBtn   = document.getElementById('resetBtn');
   const restartBtn = document.getElementById('restartBtn');
+  const startScreenEl = document.getElementById('startScreen');
+  const startBtn      = document.getElementById('startBtn');
+  const startHintEl   = document.getElementById('startHint');
   const overlayEl     = document.getElementById('overlay');
   const revivePromptEl = document.getElementById('revivePrompt');
   const overPanelEl    = document.getElementById('overPanel');
@@ -488,6 +491,7 @@
     cardsOffered: 0,       // 已弹出的三选一序号（决定稀有度权重）
     pendingCards: 0,       // 等待弹出的卡牌数（一次得分可能跨过多个阈值）
     paused: false,         // 三选一弹窗打开中：整局冻结
+    onStart: true,         // 停在开始页：屏蔽投放 / 快捷键，点「开始游戏」后置 false
     dropFloor: 0,          // 掉落池最低阶（重装空投）
     comboMul: 1,           // 合成分数倍率（连锁计分）
     greed: false,          // 贪婪契约：所有得分 ×1.5
@@ -2256,6 +2260,77 @@
     return true;
   }
 
+  /* ---------------------------------------------------------
+   *  开始页（A 方案）
+   *  · 必须真实点击 #startBtn；在它的 click 回调里创建 / resume AudioContext，
+   *    确认上下文 running 后才收起开始页并 reset() 开局，同时播一声确认音。
+   *  · 若 600ms 内仍是 suspended，不进入游戏，提示再点一次（不靠 touchstart/pointer）。
+   *  · 游戏结束后点击结算弹窗（或「再来一局」/ R）回到开始页，而不是直接开新局。
+   * ------------------------------------------------------- */
+  let startPending = false;
+
+  function showStartScreen() {
+    state.onStart = true;
+    state.paused = true;
+    if (overlayEl) overlayEl.classList.remove('show');
+    if (revivePromptEl) revivePromptEl.hidden = true;
+    if (overPanelEl) overPanelEl.hidden = false;
+    if (startScreenEl) {
+      startScreenEl.classList.add('show');
+      startScreenEl.setAttribute('aria-hidden', 'false');
+    }
+    if (startHintEl) startHintEl.textContent = '点击开始后即开启音效';
+  }
+
+  function hideStartScreen() {
+    state.onStart = false;
+    if (startScreenEl) {
+      startScreenEl.classList.remove('show');
+      startScreenEl.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  /* 游戏结束 → 回到开始页：清掉这一局（分数、构筑、棋盘），再显示开始页 */
+  function enterStartScreen() {
+    Sound.stopV10();
+    reset();
+    showStartScreen();
+  }
+
+  function onStartClick() {
+    if (!state.onStart || startPending) return;
+    /* 真实按钮 click 手势里解锁 / 恢复 AudioContext（A 方案核心） */
+    try { Sound.unlock(); } catch (e) { /* 忽略 */ }
+    const finish = () => {
+      startPending = false;
+      hideStartScreen();
+      reset();                 /* reset 里 closeCardPick 会把 paused 放回 false */
+      Sound.card();            /* 确认音：听见「叮」说明音效已就绪 */
+      scheduleV10Load();       /* v10 笑声趁空闲开始加载（不占首屏） */
+      if (startHintEl) startHintEl.textContent = '点击开始后即开启音效';
+    };
+    const c = Sound.ctx;
+    if (!c || c.state === 'running') { finish(); return; }
+    startPending = true;
+    if (startHintEl) startHintEl.textContent = '正在开启声音…';
+    let settled = false;
+    const check = () => {
+      if (settled) return;
+      if (!Sound.ctx || Sound.ctx.state === 'running') { settled = true; finish(); }
+    };
+    try {
+      const p = c.resume();
+      if (p && p.then) p.then(check, () => {});
+    } catch (e) { /* 忽略 */ }
+    setTimeout(check, 50);
+    setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      startPending = false;
+      if (startHintEl) startHintEl.textContent = '声音还没开启，请再点一次「开始游戏」';
+    }, 600);
+  }
+
   function reset() {
     Sound.stopV10();          /* 重开时掐掉还没笑完的 v10 音效 */
     state.balls.length = 0;
@@ -2892,6 +2967,9 @@
      建出来反而会把它锁死。touchstart 一到就创建并解锁，手指松开落球时已经 running。 */
   ['touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'keydown'].forEach((type) => {
     window.addEventListener(type, () => {
+      /* 开始页（A 方案）：音频只能由「开始游戏」按钮自己的 click 解锁，
+         这样 AudioContext 是在一次真实按钮 click 里创建 / resume 的，iOS 最稳。 */
+      if (state.onStart) return;
       Sound.unlock();
       scheduleV10Load();
     }, { capture: true, passive: true });
@@ -2945,6 +3023,7 @@
   window.addEventListener('keydown', (e) => {
     if (isTyping(e)) return;
     if (document.querySelector('.modal.show')) return;   /* 作者/设置弹窗打开时不响应游戏按键 */
+    if (state.onStart) { e.preventDefault(); return; }  /* 开始页：只认「开始游戏」按钮的 click */
 
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       state.aimX = clamp(state.aimX - 14, WALL, W);
@@ -2959,7 +3038,8 @@
       if (!state.over && !state.paused) activateUlt(false);
       e.preventDefault();
     } else if (e.code === 'KeyR') {
-      reset();
+      if (state.over) enterStartScreen();   /* 结束后回开始页 */
+      else reset();                        /* 局内重开保持直接开新局 */
       e.preventDefault();
     }
   });
@@ -3023,7 +3103,14 @@
   paintVolume();   /* 首次同步滑条位置与百分比 */
 
   resetBtn.addEventListener('click', reset);
-  restartBtn.addEventListener('click', reset);
+  /* 结算弹窗：点「再来一局」或弹窗任意处（作者按钮除外）都回到开始页 */
+  if (overPanelEl) {
+    overPanelEl.addEventListener('click', (e) => {
+      if (!state.over) return;
+      if (e.target && e.target.closest && e.target.closest('#aboutBtn2')) return;
+      enterStartScreen();
+    });
+  }
 
   /* ---------------------------------------------------------
    *  素材加载
@@ -3130,9 +3217,12 @@
     /* 越线那一屏的两个按钮 */
     if (reviveBtn) reviveBtn.addEventListener('click', revive);
     if (giveUpBtn) giveUpBtn.addEventListener('click', settle);
+    /* 开始页按钮：唯一入口，click 里解锁音频后才开局 */
+    if (startBtn) startBtn.addEventListener('click', onStartClick);
 
     loadBlur();             // 占位图是内联的，尽早开始解码（解码完会重画预览，不闪圆水果）
     reset();
+    showStartScreen();      // 先停在开始页（棋盘清空、暂停，等玩家点「开始游戏」）
     loadSprites();          // 开局必用的 v1–v6 立即拉，到位后自动重画预览
     /* v7 以上等 load 事件之后再趁空闲补：不占关键路径，也不会把 load 事件一起拖慢
        （在 load 之前创建的图片会让 load 一直等它们加载完）。 */

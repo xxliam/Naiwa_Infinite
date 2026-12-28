@@ -31,9 +31,26 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶娃：无限火力 · 奶蛙肉鸽合成小游戏</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
+
+<!-- ===== 开始页（A 方案：必须点真实按钮，在 click 里开启音频后才进入游戏） ===== -->
+<div class="start-screen show" id="startScreen" role="dialog" aria-modal="true" aria-labelledby="startTitle" aria-hidden="false">
+  <div class="start-card">
+    <div class="start-emoji" aria-hidden="true">🐸</div>
+    <p class="start-kicker">奶蛙肉鸽合成小游戏</p>
+    <div class="start-title" id="startTitle"><span>合成大奶娃：</span><em>无限火力</em></div>
+    <p class="start-sub">撞出神奶蛙 · 肉鸽三选一 · 越合越炸裂</p>
+    <ul class="start-points">
+      <li>两只奶蛙相撞升级，一路合到神奶蛙</li>
+      <li>42 张增强卡牌三选一 · 连击叠倍率</li>
+      <li>必杀风暴 · 炸弹奶蛙 · 金奶蛙 · 复活币</li>
+    </ul>
+    <button class="start-btn" id="startBtn" type="button">▶ 开始游戏</button>
+    <p class="start-note" id="startHint">点击开始后即开启音效</p>
+  </div>
+</div>
 
 <main class="app">
 
@@ -105,7 +122,7 @@
             <button class="btn" id="aboutBtn2" type="button">👥 作者</button>
             <button class="btn btn-primary" id="restartBtn" type="button">再来一局</button>
           </div>
-          <p class="dialog-hint">按 R 键也可重新开始</p>
+          <p class="dialog-hint">点击弹窗任意处或按 R 回到开始页</p>
         </div>
 
       </div>
@@ -283,7 +300,7 @@
 <script src="assets/naiwa/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/naiwa/blur.js"></script>
-<script src="game.js?v=19"></script>
+<script src="game.js?v=20"></script>
 <!-- 作者简介 -->
 <script src="about.js?v=2"></script>
 </body>
