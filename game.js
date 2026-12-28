@@ -28,7 +28,7 @@
   const REST_SPEED2 = REST_SPEED * REST_SPEED;
 
   const MAX_TIER  = 10;      // 最大那只（神奶蛙）的索引
-  const LAUGH_TIER = 9;      // 奶蛙 v10 的索引：合成出它时播放专属笑声（assets/audio/v10-laugh.mp3）
+  const LAUGH_TIER = 9;      // 奶蛙 v10 的索引：合成出它时播放专属笑声（assets/audio/v10-laugh.*）
   const MAX_BONUS = 500;     // 两只神奶蛙相撞的奖励分
                              // （原来是 100 —— 合出全游戏最难的东西只给 100 分，太寒酸；
                              //  而且它同时清掉两块最大的水果、相当于救一条命，值这个价）
@@ -211,276 +211,177 @@
   }
 
   /* ---------------------------------------------------------
-   *  音效（纯 HTMLAudio + 独立 MP3 文件；不用 WebAudio，不用精灵图，不用任何视频容器）
-   *
-   *  · 每个音效一个 MP3：assets/audio/sfx-*.mp3 与 assets/audio/v10-laugh.mp3。
-   *    每个文件开头都带一段「真静音」前导（普通音效 0.10s，v10 笑声 0.20s）。
-   *  · 首次真实手势（touchstart / touchend / mousedown / mouseup / click / keydown）里，
-   *    对每个还没解锁的 <audio> 元素同步调用一次 play()：它只会起播那段真静音，
-   *    在 playing 事件里立刻 pause() 并回到 0。这就是 iOS Safari 认可的 HTMLAudio
-   *    解锁方式，因为开头是真正的静音，即使暂停晚了几毫秒也不会漏出任何声音。
-   *  · 解锁之后，落球 / 合成 / 卡牌 / 结束等非手势事件直接对对应元素 play() 即可；
-   *    每个文件只包含自己的音效，播完由 ended 事件收尾，不需要定时器截断，也不会串音。
-   *  · 如果浏览器/服务器支持 Range 定位（seekable），播放时直接跳过静音前导；
-   *    不支持（例如 Cloudflare Worker 静态资源对 Range 返回 200）就从 0 播，最多多出
-   *    0.1s（v10 为 0.2s）的静音，仍然完全可用。
-   *  · 奶蛙 v10 的录音只在首次手势解锁时才加载（preload="none"），不占首屏。
+   *  音效（WebAudio；v10 笑声是外部录音，fetch + decodeAudioData 后走同一套 WebAudio）
    * ------------------------------------------------------- */
 
-  const AUDIO_SFX_LEAD = 0.10;   /* 普通音效开头的真静音长度（解锁用） */
-  const AUDIO_V10_LEAD = 0.20;   /* v10 笑声开头的真静音长度（解锁用） */
-  const AUDIO_MERGE_COUNT = 11;  /* 合成音效按目标等级分 11 个文件（0=奶蛙 v1 … 10=神奶蛙） */
-
   const Sound = {
+    ctx: null,
+    master: null,
+    v10Buffer: null,      /* 解码后的 v10 笑声（AudioBuffer），只通过 WebAudio 播放 */
+    v10Loading: null,     /* 正在加载 / 解码的 Promise，避免重复请求 */
+    v10Src: null,         /* 正在播放的 AudioBufferSourceNode（重开 / 切后台时停掉） */
+    v10Queued: false,     /* 解码还没完成就合出了 v10：解码完成后补放一次 */
+    unlocked: false,      /* 是否已用静音 buffer 完成过 iOS 首次音频解锁 */
     volume: (() => {
-      const rawV = localStorage.getItem(VOLUME_KEY);
-      if (rawV !== null) {
-        const n = parseFloat(rawV);
+      const raw = localStorage.getItem(VOLUME_KEY);
+      if (raw !== null) {
+        const n = parseFloat(raw);
         if (isFinite(n)) return Math.max(0, Math.min(1, n));
       }
       /* 兼容旧版静音开关：之前静音的用户升级后默认音量为 0，可拖滑条恢复 */
       return localStorage.getItem(MUTE_KEY) === '1' ? 0 : DEFAULT_VOLUME;
     })(),
-    ready: false,
-    sfx: Object.create(null),   /* drop / bonus / card / over → <audio> */
-    mergeEls: [],               /* merge-0 … merge-10 → <audio> */
-    elements: [],               /* 所有需要解锁的 <audio>，含 v10 */
-    pending: null,              /* 解锁前被浏览器拦下的一次普通音效，解锁后补放 */
-    v10El: null,
-    v10Queued: false,
-    v10Playing: false,
 
-    _makeEl(key, src, lead, preload) {
-      const el = new Audio();
-      el.preload = preload || 'auto';
-      el.playsInline = true;
-      el.__key = key;
-      el.__lead = lead;
-      el.__unlocked = false;
-      el.__unlockGen = 0;
-      el.__gen = 0;
-      el.__busy = false;
-      el.volume = this.volume;
-      el.addEventListener('playing', () => this._onPlaying(el));
-      el.addEventListener('ended', () => {
-        el.__busy = false;
-        if (el === this.v10El) this.v10Playing = false;
-      });
-      el.addEventListener('error', () => {
-        el.__busy = false;
-        if (el === this.v10El) { this.v10Playing = false; this.v10Queued = false; }
-      });
-      el.src = src;
-      this.elements.push(el);
-      return el;
+    ensure() {
+      if (this.ctx) return this.ctx;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { this.ctx = new AC(); } catch (e) { this.ctx = null; }
+      return this.ctx;
     },
 
-    init() {
-      if (this.ready) return;
-      this.ready = true;
-      this.sfx.drop  = this._makeEl('drop',  'assets/audio/sfx-drop.mp3',  AUDIO_SFX_LEAD);
-      this.sfx.bonus = this._makeEl('bonus', 'assets/audio/sfx-bonus.mp3', AUDIO_SFX_LEAD);
-      this.sfx.card  = this._makeEl('card',  'assets/audio/sfx-card.mp3',  AUDIO_SFX_LEAD);
-      this.sfx.over  = this._makeEl('over',  'assets/audio/sfx-over.mp3',  AUDIO_SFX_LEAD);
-      for (let i = 0; i < AUDIO_MERGE_COUNT; i++) {
-        const mel = this._makeEl('merge-' + i, 'assets/audio/sfx-merge-' + i + '.mp3', AUDIO_SFX_LEAD);
-        this.mergeEls.push(mel);
-        this.sfx['merge-' + i] = mel;
-      }
-      /* v10 笑声 240 KB：preload="none"，等首次手势解锁时才发起加载 */
-      this.v10El = this._makeEl('v10', 'assets/audio/v10-laugh.mp3', AUDIO_V10_LEAD, 'none');
-    },
-
-    _safeTime(el, t) {
-      try { el.currentTime = t; } catch (e) { /* 元数据还没到时忽略 */ }
-    },
-
-    /* 支持 Range / seekable 时跳过开头的静音前导，不支持就从 0 开始（最多多 0.1s 静音） */
-    _seekPastLead(el) {
-      try {
-        const lead = el.__lead || 0;
-        if (lead > 0 && el.seekable && el.seekable.length && el.seekable.end(0) > lead + 0.05) {
-          el.currentTime = lead;
-        } else {
-          el.currentTime = 0;
-        }
-      } catch (e) { /* 忽略 */ }
-    },
-
-    _onPlaying(el) {
-      if (el.__unlockGen && el.__gen === el.__unlockGen) {
-        /* 解锁阶段：起播的只是文件开头的真静音，立刻暂停并回到 0 */
-        try { el.pause(); } catch (e) { /* 忽略 */ }
-        try { el.currentTime = 0; } catch (e) { /* 忽略 */ }
-        el.__unlockGen = 0;
-        el.__unlocked = true;
-        if (el === this.v10El) {
-          if (this.v10Queued && !this.v10Playing) {
-            const self = this;
-            setTimeout(() => {
-              if (!self.v10Queued || self.v10Playing || !self.v10El.__unlocked) return;
-              self._startV10();
-            }, 0);
-          }
-        } else if (this.pending) {
-          const self = this;
-          setTimeout(() => {
-            const pd = self.pending;
-            if (!pd) return;
-            const target = self.sfx[pd.key];
-            if (target && target.__unlocked) self._flushPending();
-          }, 0);
-        }
-        return;
-      }
-      /* 正式起播成功：说明这个元素已经被浏览器放行 */
-      el.__unlocked = true;
-    },
-
-    /* 每次真实手势都调用：给所有还没解锁的元素做一次静音起播；已解锁的自动跳过 */
+    /* 音频解锁（iOS Safari / 移动端）：
+       · AudioContext 改成「第一次真实手势时才创建」：以前 reset() 在页面加载时就 new 了一个，
+         iOS 上这种预创建的上下文会被锁在 suspended，之后在 touchstart 里 resume() 实测不生效
+         （点棋盘没声，只有点按钮产生 click 才响）；而在手势回调里直接 new AudioContext()
+         才会一创建就是 running。
+       · 解锁时播一帧静音 buffer，把 iOS 的音频通道彻底打开；之后脚本在合成瞬间自动触发的
+         音效（非手势）也能出声。
+       · 只有上下文真的 running 才记 unlocked，没成功就等下一次手势继续重试。 */
     unlock() {
-      if (!this.ready) this.init();
-      for (const el of this.elements) {
-        if (el.__unlocked || el.__unlockGen || el.__busy) continue;
-        if (el === this.v10El && this.v10Playing) continue;
+      const c = this.ensure();
+      if (!c) return;
+      let p = null;
+      if (c.state !== 'running' && c.resume) {
+        try { p = c.resume(); } catch (e) { p = null; }
+      }
+      if (!this.unlocked) {
         try {
-          el.__unlockGen = ++el.__gen;
-          el.volume = this.volume;
-          el.playbackRate = 1;
-          if ('preservesPitch' in el) el.preservesPitch = true;
-          if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = true;
-          try { el.currentTime = 0; } catch (e) { /* 忽略 */ }
-          const p = el.play();
-          if (p && p.catch) p.catch(() => {
-            if (el.__gen === el.__unlockGen) el.__unlockGen = 0;   /* 失败：下一次手势重试 */
-          });
-        } catch (e) { el.__unlockGen = 0; }
+          const src = c.createBufferSource();
+          src.buffer = c.createBuffer(1, 1, 22050);
+          src.connect(c.destination);
+          src.start(0);
+        } catch (e) { /* 忽略 */ }
       }
-      if (this.pending) {
-        const target = this.sfx[this.pending.key];
-        if (target && target.__unlocked) this._flushPending();
+      if (c.state === 'running') { this.unlocked = true; return; }
+      if (p && p.then) {
+        p.then(() => { if (c.state === 'running') this.unlocked = true; }, () => {});
       }
-      if (this.v10Queued && this.v10El && this.v10El.__unlocked && !this.v10Playing) {
-        this._startV10();
-      }
+    },
+
+    /* 主音量节点：所有音效先汇到这里，再到扬声器 */
+    masterGain(c) {
+      if (this.master && this.master.context === c) return this.master;
+      const g = c.createGain();
+      g.gain.value = this.volume;
+      g.connect(c.destination);
+      this.master = g;
+      return g;
     },
 
     setVolume(v) {
       this.volume = Math.max(0, Math.min(1, v));
-      for (const el of this.elements) el.volume = this.volume;
-      if (this.volume <= 0) {
-        /* 音量拖到 0：直接停掉所有声音（不依赖可能只读的 element.volume） */
-        this.pending = null;
-        for (const el of this.elements) {
-          el.__gen++;
-          el.__unlockGen = 0;
-          el.__busy = false;
-          try { el.pause(); } catch (e) { /* 忽略 */ }
-        }
-        this.stopV10();
-      }
+      const c = this.ctx;
+      if (!c) return;
+      const g = this.masterGain(c);
+      g.gain.setTargetAtTime(this.volume, c.currentTime, 0.01);
     },
 
-    _flushPending() {
-      const pd = this.pending;
-      this.pending = null;
-      if (!pd || this.volume <= 0) return;
-      if (pd.expire && Date.now() > pd.expire) return;
-      const el = this.sfx[pd.key];
-      if (!el || !el.__unlocked) return;
-      this._playSfx(pd.key, pd.rate, true);
-    },
-
-    _playSfx(key, rate, fromFlush) {
-      if (this.volume <= 0) return;
-      if (!this.ready) this.init();
-      const el = this.sfx[key];
-      if (!el) return;
-      if (!el.__unlocked && !fromFlush) this.unlock();
-      const gen = ++el.__gen;
-      el.__unlockGen = 0;
-      el.__busy = true;
-      try { el.pause(); } catch (e) { /* 忽略 */ }
-      el.volume = this.volume;
-      const r = Math.max(0.5, Math.min(2, rate || 1));
-      el.playbackRate = r;
-      if ('preservesPitch' in el) el.preservesPitch = false;
-      if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = false;
-      this._seekPastLead(el);
-      const fail = () => {
-        if (el.__gen !== gen) return;
-        el.__busy = false;
-        if (!fromFlush && !el.__unlocked) {
-          this.pending = { key: key, rate: r, expire: Date.now() + 1500 };
-        }
+    /* —— 奶蛙 v10 专属音效（assets/audio/v10-laugh.*，奶龙捧腹大笑）——
+       不用 <audio>，而是把录音 fetch 下来 decodeAudioData 成 AudioBuffer，合成出 v10 时
+       才新建一个 AudioBufferSourceNode 送进 masterGain。原因：iOS Safari 下用「静音
+       play() → 暂停 → 解除静音」解锁 <audio> 时，play() 的 promise 要等解码管线真正起播
+       才 resolve，慢设备（如 iPhone 11）上回调会晚几百毫秒，暂停/解除静音的时机对不上，
+       就会在解锁那一瞬间漏出声音，或暂停没生效、过一会儿自己响起来。
+       走 WebAudio 则完全不存在隐藏播放：不合成出 v10 就不会有任何声音，音量也天然跟着
+       masterGain（设置里的主音量）走。 */
+    loadV10() {
+      if (this.v10Buffer || this.v10Loading) return;
+      const c = this.ctx;
+      if (!c || typeof fetch !== 'function') return;
+      const urls = ['assets/audio/v10-laugh.m4a', 'assets/audio/v10-laugh.mp3'];
+      const decode = (ab) => new Promise((resolve, reject) => {
+        let settled = false;
+        const ok = (b) => { if (!settled) { settled = true; resolve(b); } };
+        const bad = (e) => { if (!settled) { settled = true; reject(e); } };
+        try {
+          const p = c.decodeAudioData(ab, ok, bad);
+          if (p && typeof p.then === 'function') p.then(ok, bad);
+        } catch (e) { bad(e); }
+      });
+      const tryLoad = (i) => {
+        if (i >= urls.length) return Promise.resolve(null);
+        return fetch(urls[i])
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+          .then(decode)
+          .catch(() => tryLoad(i + 1));
       };
-      try {
-        const p = el.play();
-        if (p && p.catch) p.catch(fail);
-      } catch (e) { fail(); }
+      this.v10Loading = tryLoad(0).then((buf) => {
+        this.v10Loading = null;
+        if (!buf) { this.v10Queued = false; return; }
+        this.v10Buffer = buf;
+        if (this.v10Queued) { this.v10Queued = false; this.v10(); }   /* 解码完成前就合出了 v10：补放 */
+      }, () => { this.v10Loading = null; this.v10Queued = false; });
     },
 
-    /* —— 奶蛙 v10 专属音效（assets/audio/v10-laugh.mp3，奶龙捧腹大笑）—— */
     v10() {
       if (this.volume <= 0) return;
-      if (!this.ready) this.init();
-      const el = this.v10El;
-      if (!el) return;
-      if (!el.__unlocked) {
-        this.v10Queued = true;     /* 还没解锁：解锁成功后自动补放 */
-        this.unlock();
-        return;
-      }
-      this._startV10();
-    },
-
-    _startV10() {
-      const el = this.v10El;
-      if (!el) return;
-      this.v10Queued = false;
-      this.v10Playing = true;
-      const gen = ++el.__gen;
-      el.__unlockGen = 0;
-      try { el.pause(); } catch (e) { /* 忽略 */ }
-      el.volume = this.volume;
-      el.playbackRate = 1;
-      if ('preservesPitch' in el) el.preservesPitch = true;
-      if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = true;
-      this._seekPastLead(el);
+      const c = this.ensure();
+      if (!c) return;
+      this.unlock();
+      if (!this.v10Buffer) { this.v10Queued = true; this.loadV10(); return; }   /* 还没解码好：解码完成后补放一次 */
       try {
-        const p = el.play();
-        if (p && p.catch) p.catch(() => {
-          if (el.__gen !== gen) return;
-          this.v10Playing = false;
-          this.v10Queued = true;       /* 被拦截：等下一次手势再试 */
-        });
-      } catch (e) {
-        this.v10Playing = false;
-        this.v10Queued = true;
-      }
+        if (this.v10Src) { try { this.v10Src.stop(); } catch (e) { /* 已结束 */ } }
+        const src = c.createBufferSource();
+        src.buffer = this.v10Buffer;
+        src.connect(this.masterGain(c));
+        src.onended = () => { if (this.v10Src === src) this.v10Src = null; };
+        src.start(0);
+        this.v10Src = src;
+      } catch (e) { /* 忽略 */ }
     },
 
     stopV10() {
       this.v10Queued = false;
-      this.v10Playing = false;
-      const el = this.v10El;
-      if (!el) return;
-      el.__gen++;
-      el.__unlockGen = 0;
-      try { el.pause(); } catch (e) { /* 忽略 */ }
-      this._safeTime(el, 0);
+      const src = this.v10Src;
+      if (!src) return;
+      this.v10Src = null;
+      try { src.stop(); } catch (e) { /* 已结束 */ }
+    },
+
+    tone(freq, freq2, dur, vol, type) {
+      if (this.volume <= 0) return;
+      this.unlock();                 /* 确保 AudioContext 已恢复（iOS 首次需要在手势里 resume） */
+      const c = this.ctx;
+      if (!c) return;
+      const t = c.currentTime;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      if (freq2 && freq2 !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq2), t + dur);
+      }
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain);
+      gain.connect(this.masterGain(c));
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
     },
 
     merge(tier, combo) {
-      const t = Math.max(0, Math.min(AUDIO_MERGE_COUNT - 1, tier | 0));
       const pitch = 1 + Math.min(Math.max((combo || 1) - 1, 0), 9) * 0.045;
-      this._playSfx('merge-' + t, pitch);
+      const base = 240 * Math.pow(1.1225, tier * 2) * pitch;
+      this.tone(base, base * 1.7, 0.2, 0.16, 'sine');
+      this.tone(base * 2, base * 3, 0.12, 0.06, 'triangle');
     },
 
-    drop()   { this._playSfx('drop', 1); },
-    over()   { this._playSfx('over', 1); },
-    bonus()  { this._playSfx('bonus', 1); },
-    card()   { this._playSfx('card', 1); }
+    drop()   { this.tone(180, 120, 0.08, 0.05, 'sine'); },
+    over()   { this.tone(420, 90, 0.7, 0.16, 'sawtooth'); },
+    bonus()  { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.22, 0.12, 'triangle'), i * 90)); },
+    card()   { this.tone(660, 880, 0.16, 0.10, 'triangle'); setTimeout(() => this.tone(990, 990, 0.14, 0.08, 'triangle'), 90); }
   };
 
   /* 手机上的轻微震动反馈（音量为 0 时关闭；不支持的浏览器自动忽略） */
@@ -1014,7 +915,7 @@
         }
         Sound.merge(nt, state.combo);
         if (nt === LAUGH_TIER) Sound.v10();   /* 合成出奶蛙 v10：来一段奶龙捧腹大笑 */
-        /* v10 笑声已在首次手势解锁时开始加载，到 v10 时直接可播 */
+        else if (nt >= 7) scheduleV10Load();  /* 已到 v8 / v9：离 v10 只差一两步，提前把笑声下下来 */
         haptic(6 + nt);
         if (crit) {
           state.shake = Math.max(state.shake, 0.85);
@@ -1695,6 +1596,7 @@
       burst(b.x, b.y, nt, 14, 230);
       Sound.merge(nt);
       if (nt === LAUGH_TIER) Sound.v10();   /* 卡牌把奶蛙升到 v10 也算「出 v10」 */
+      else if (nt >= 7) scheduleV10Load();
       count++;
     }
     if (count) state.flash = Math.max(state.flash, 0.7);
@@ -2973,13 +2875,25 @@
      鼠标保持「移动瞄准、按下即投」的桌面手感。 */
   let touchAiming = false;
 
-  /* 首次交互解锁音频（HTMLAudio 池）：只挂在 iOS / 桌面都认的经典手势事件上。
-     每个池元素都在这个手势回调里同步 play() 一次（播的是精灵开头 0.6s 真静音），
-     收到 playing 立刻暂停 —— 之后碰撞 / 合成这些非手势事件就可以自由 play() 了。
-     没成功解锁就在下一次手势继续重试。 */
+  /* v10 笑声（148 KB + 解码）不占首屏：等用户真正开始玩之后、浏览器空闲时再下载解码。
+     首次交互只负责恢复 AudioContext（iOS Safari 要求）并把加载排进空闲队列。 */
+  let v10Deferred = false;
+  function scheduleV10Load() {
+    if (v10Deferred || Sound.v10Buffer || Sound.v10Loading) return;
+    v10Deferred = true;
+    const run = () => Sound.loadV10();
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 3000 });
+    else setTimeout(run, 1200);
+  }
+
+  /* 首次交互解锁音频：只挂在 iOS / 桌面都认的经典手势事件上（touchstart / touchend /
+     mousedown / mouseup / click / keydown），不挂 pointerdown —— 因为解锁要在手势回调里
+     new AudioContext()，而 PointerEvent 在 iOS 上不算手势，先在 pointerdown 里把上下文
+     建出来反而会把它锁死。touchstart 一到就创建并解锁，手指松开落球时已经 running。 */
   ['touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'keydown'].forEach((type) => {
     window.addEventListener(type, () => {
       Sound.unlock();
+      scheduleV10Load();
     }, { capture: true, passive: true });
   });
 
@@ -3210,7 +3124,6 @@
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 
-    Sound.init();           // 建好 HTMLAudio 播放池（精灵 MP3 preload，纯音频）
     setupButtonHaptics();
     paintVolume();
 
