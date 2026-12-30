@@ -550,8 +550,6 @@
 
     /* —— 特殊奶蛙 / 暴击 —— */
     critMult: 4,
-    bombDrop: false,
-    bombCount: 0,
     goldBonus: 0
   };
 
@@ -712,7 +710,7 @@
 
           if (minGap > MERGE_PAD || minGap === 1e9) continue;
 
-          if (a.tier === b.tier && it === 0 && a.kind !== 'bomb' && b.kind !== 'bomb') {
+          if (a.tier === b.tier && it === 0) {
             a.dead = true;
             b.dead = true;
             merges.push([a, b]);
@@ -1309,14 +1307,6 @@
         Sound.card();
       } },
 
-    { id: 'bomb_drop', name: '炸弹空投', rarity: 'r', max: 1,
-      desc: '中央落下一颗炸弹奶蛙（1.2 秒后爆炸）', extra: '之后每 5 次投放再落一颗炸弹',
-      apply() {
-        spawnBomb(W / 2);
-        state.bombDrop = true;
-        state.flash = Math.max(state.flash, 0.4);
-      } },
-
     { id: 'chosen', name: '天选之人', rarity: 'r', max: 1,
       desc: '落下一颗 奶蛙 v5', extra: '掉落池里 v4 / v5 的权重翻倍',
       apply() {
@@ -1721,50 +1711,13 @@
     return true;
   }
 
-  /* —— 炸弹奶蛙 / 金奶蛙 —— */
-
-  function spawnBomb(x) {
-    const tier = 2;
-    const r = FRUITS[tier].r;
-    const b = makeBall(clamp(x, WALL + r + 1, W - WALL - r - 1), Math.max(DROP_Y, r + 6), tier, 0, 120);
-    b.kind = 'bomb';
-    b.fuse = 1.2;
-    state.balls.push(b);
-    Sound.drop();
-    return b;
-  }
-
-  function explodeBomb(b) {
-    const R = 132;
-    let cleared = 0;
-    for (let i = state.balls.length - 1; i >= 0; i--) {
-      const o = state.balls[i];
-      if (o === b || o.dead) continue;
-      const dx = o.x - b.x;
-      const dy = o.y - b.y;
-      const rr = R + o.r * 0.5;
-      if (dx * dx + dy * dy > rr * rr) continue;
-      if (o.kind === 'bomb') { o.fuse = Math.min(o.fuse || 0.15, 0.15); continue; }   /* 连锁引爆 */
-      burst(o.x, o.y, o.tier, 10, 250);
-      state.balls.splice(i, 1);
-      cleared++;
-    }
-    const self = state.balls.indexOf(b);
-    if (self >= 0) state.balls.splice(self, 1);
-    burst(b.x, b.y, 4, 44, 480);
-    state.particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, r: 26, life: 1, decay: 2.6, color: '#ffb347' });
-    state.shake = Math.max(state.shake, 0.95);
-    state.flash = Math.max(state.flash, 0.8);
-    state.freeze = Math.max(state.freeze, FREEZE_MS / 1000);
-    if (cleared > 0) addScore(cleared * 8, b.x, b.y - 40, '+' + (cleared * 8));
-    Sound.bonus();
-  }
+  /* —— 金奶蛙 —— */
 
   function makeGoldenLargest() {
     let top = null;
     for (let i = 0; i < state.balls.length; i++) {
       const b = state.balls[i];
-      if (b.dead || b.kind === 'bomb' || b.kind === 'golden') continue;
+      if (b.dead || b.kind === 'golden') continue;
       if (!top || b.r > top.r) top = b;
     }
     if (top) {
@@ -2139,12 +2092,6 @@
         queueAirdrop(tx, tier, 0.45);
       }
     }
-
-    /* 炸弹空投：之后每 5 次投放再落一颗炸弹 */
-    if (state.bombDrop) {
-      state.bombCount++;
-      if (state.bombCount % 5 === 0) spawnBomb(clamp(state.aimX, 40, W - 40));
-    }
   }
 
   /* ---------------------------------------------------------
@@ -2155,7 +2102,7 @@
     let danger = false;
     for (let i = 0; i < state.balls.length; i++) {
       const b = state.balls[i];
-      if (b.dead || !b.landed || b.kind === 'bomb') continue;
+      if (b.dead || !b.landed) continue;
       const top = b.y - b.r;
 
       if (top < state.dangerY) {
@@ -2403,8 +2350,6 @@
     state.echoTimer = 0;
     state.echoPending = false;
     state.critMult = 4;
-    state.bombDrop = false;
-    state.bombCount = 0;
     state.goldBonus = 0;
     hideToast();
     paintShield(false);
@@ -2621,10 +2566,6 @@
         if (t < 1) scale = 1 + 0.28 * (1 - t);
         else b.popAt = 0;
       }
-      if (b.kind === 'bomb') {
-        drawBomb(b, now);
-        continue;
-      }
       const shape = b.sq > 0.004 ? { a: b.sqA, k: b.sq } : null;
       drawFruit(ctx, b.x, b.y, b.r, b.tier, b.angle, scale, shape);
       if (b.kind === 'golden') {
@@ -2660,42 +2601,6 @@
     }
     ctx.closePath();
     ctx.fill();
-    ctx.restore();
-  }
-
-  /* 炸弹奶蛙：黑球 + 引信火花 + 倒计时环 */
-  function drawBomb(b, now) {
-    const r = b.r;
-    const fuse = b.fuse === undefined ? 0 : b.fuse;
-    const blink = fuse < 0.45 ? (Math.sin(now / 45) > 0 ? 0.9 : 0.2) : 0.35;
-    ctx.save();
-    ctx.translate(b.x, b.y);
-    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
-    g.addColorStop(0, '#5a5f6e');
-    g.addColorStop(1, '#1c1f29');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.35)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.32, -r * 0.38, r * 0.22, r * 0.14, -0.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#c98b3a';
-    ctx.lineWidth = Math.max(2.5, r * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(r * 0.18, -r * 0.82);
-    ctx.quadraticCurveTo(r * 0.55, -r * 1.15, r * 0.42, -r * 1.32);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,' + Math.round(120 + 100 * blink) + ',40,' + (0.55 + 0.45 * blink) + ')';
-    ctx.beginPath();
-    ctx.arc(r * 0.42, -r * 1.36, r * 0.2 + r * 0.1 * blink, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,90,80,' + (0.5 + 0.4 * Math.sin(now / 90)) + ')';
-    ctx.lineWidth = Math.max(2, r * 0.08);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.78, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, fuse) / 1.2);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -2892,18 +2797,6 @@
     /* 物理：子步细分，保证小水果不被穿透 */
     const sub = dt / SUBSTEPS;
     for (let s = 0; s < SUBSTEPS; s++) stepPhysics(sub);
-
-    /* 炸弹奶蛙引信（爆炸会清场，放在判负和发卡之前处理） */
-    let bombs = null;
-    for (let i = 0; i < state.balls.length; i++) {
-      const b = state.balls[i];
-      if (b.kind !== 'bomb' || b.dead) continue;
-      b.fuse -= dt;
-      if (b.fuse <= 0) { if (!bombs) bombs = []; bombs.push(b); }
-    }
-    if (bombs) {
-      for (let i = 0; i < bombs.length; i++) explodeBomb(bombs[i]);
-    }
 
     if (state.pendingCards > 0) { openCardPick(); return; }
 
@@ -3248,7 +3141,7 @@
                      applyCard, clearSmallest, clearAboveDanger, upgradeBalls, dropBonusBall,
                      paintShield, queueAirdrop, showToast, paintCrit, rollDice,
                      bumpCombo, addCombo, comboMult, paintCombo, addEnergy, paintUlt, activateUlt,
-                     spawnBomb, explodeBomb, makeGoldenLargest, onRerollCard, onBanToggle, onBanCard,
+                     makeGoldenLargest, onRerollCard, onBanToggle, onBanCard,
                      paintCardFoot,
                      blurReady: () => !!blurImg };
 })();
