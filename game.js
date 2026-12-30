@@ -303,7 +303,8 @@
       if (this.v10Buffer || this.v10Loading) return;
       const c = this.ctx;
       if (!c || typeof fetch !== 'function') return;
-      const urls = ['assets/audio/v10-laugh.m4a', 'assets/audio/v10-laugh.mp3'];
+      /* ?v=2：文件本身已整体衰减到原音量的 70%（-3.1 dB），换 URL 避开旧缓存 */
+      const urls = ['assets/audio/v10-laugh.m4a?v=2', 'assets/audio/v10-laugh.mp3?v=2'];
       const decode = (ab) => new Promise((resolve, reject) => {
         let settled = false;
         const ok = (b) => { if (!settled) { settled = true; resolve(b); } };
