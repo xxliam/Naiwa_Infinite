@@ -1862,6 +1862,75 @@
     return t;
   }
 
+  /* —— 卡牌文案高亮：重点词上色、关键数字加粗 ——
+     · 绿色（kw-good）：收益、正向动作与加成
+     · 红色（kw-bad）：负面效果 / 代价
+     · 加粗（kw-num）：其余关键数字、等级
+     同一位置按「红 > 绿 > 数字」的优先级竞争；扫描器每次取文本里最早出现的匹配。 */
+  const CARD_HL_RULES = [
+    ['kw-bad', [
+      /不再发放复活币/g,
+      /棋盘空间\s*−\d+px（警戒线下压）/g,
+      /当前分数\s*−\d+%/g,
+      /−\d+%/g
+    ]],
+    ['kw-good', [
+      /警戒线上移\s*\d+px/g,
+      /投放冷却\s*−\d+ms/g,
+      /复活币门槛\s*\d+\s*→\s*\d+\s*分/g,
+      /大招风暴倍率\s*[\d.]+\s*→\s*[\d.]+/g,
+      /连击窗口\s*[\d.]+\s*→\s*[\d.]+\s*秒[，,]\s*每层加成\s*\d+%→\d+%/g,
+      /暴击倍率\s*×\d+\s*→\s*×\d+/g,
+      /之后所有暴击永久变为\s*×\d+/g,
+      /所有得分\s*[×+]\s*[\d.]+%?/g,
+      /得分\s*[×+]\s*[\d.]+%?/g,
+      /合成分数\s*(?:再\s*)?[×+]\s*[\d.]+%?/g,
+      /能量\s*\+\d+%?/g,
+      /(?:额外|再)\s*\+\d+(?:\s*~\s*\d+)?\s*(?:分|枚|层)/g,
+      /\+\d+(?:\.\d+)?(?:\s*~\s*\d+(?:\.\d+)?)?\s*(?:分|枚|层|%|秒|级|点)?/g,
+      /(?:连击|重抽次数|必杀能量|掉落池最低阶)\s*\+\d+/g,
+      /各升\s*\d+\s*级|升\s*\d+\s*级/g,
+      /清掉|吸走|吸拢|空投|补落|落下|再落|免费|护盾|复活币|复活|暴击|翻倍|重抽|必杀|能量|连击|复制|必出|金奶蛙|连跳一级|权重翻倍|可叠加|连锁合成|震屏/g
+    ]],
+    ['kw-num', [
+      /v\d+(?:\s*\/\s*v\d+)?/g,
+      /×\d+(?:\.\d+)?/g,
+      /\d+(?:\.\d+)?\s*(?:px|ms|秒|%|颗|级|次|层|枚|分)?/g
+    ]]
+  ];
+
+  function cardEsc(s) {
+    return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  }
+
+  function richCardText(text) {
+    const src = String(text || '');
+    if (!src) return '';
+    let out = '';
+    let pos = 0;
+    while (pos < src.length) {
+      let bestIdx = -1, bestLen = 0, bestCls = '';
+      for (let r = 0; r < CARD_HL_RULES.length; r++) {
+        const cls = CARD_HL_RULES[r][0];
+        const regs = CARD_HL_RULES[r][1];
+        for (let k = 0; k < regs.length; k++) {
+          const re = regs[k];
+          re.lastIndex = pos;
+          const m = re.exec(src);
+          if (!m) continue;
+          if (bestIdx === -1 || m.index < bestIdx) {
+            bestIdx = m.index; bestLen = m[0].length; bestCls = cls;
+          }
+        }
+      }
+      if (bestIdx === -1) { out += cardEsc(src.slice(pos)); break; }
+      if (bestIdx > pos) out += cardEsc(src.slice(pos, bestIdx));
+      out += '<span class="' + bestCls + '">' + cardEsc(src.slice(bestIdx, bestIdx + bestLen)) + '</span>';
+      pos = bestIdx + bestLen;
+    }
+    return out;
+  }
+
   /* 只改内部 span，不动按钮本身（不能清掉 iOS 触觉覆盖层和 ios-haptic-host） */
   function fillCardButton(btn, card) {
     btn.hidden = false;
@@ -1876,10 +1945,21 @@
     };
     const rarityEl = btn.querySelector('.buff-rarity');
     if (rarityEl) rarityEl.textContent = RARITY_LABEL[card.rarity] + (card.cost ? ' · 有代价' : '');
+    const setRich = (sel, text, tag) => {
+      const el = btn.querySelector(sel);
+      if (!el) return;
+      if (text) {
+        el.innerHTML = '<span class="buff-tag">' + tag + '</span>' + richCardText(text);
+        el.hidden = false;
+      } else {
+        el.innerHTML = '';
+        el.hidden = true;
+      }
+    };
     set('.buff-name', card.name);
-    set('.buff-desc', card.desc ? ('立即：' + card.desc) : '');
-    set('.buff-extra', card.extra ? ('持续：' + card.extra) : '');
-    set('.buff-cost', card.cost ? ('代价：' + card.cost) : '');
+    setRich('.buff-desc', card.desc, '立即');
+    setRich('.buff-extra', card.extra, '持续');
+    setRich('.buff-cost', card.cost, '代价');
     set('.buff-foot', describeFoot(card));
   }
 

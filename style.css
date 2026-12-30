@@ -1051,31 +1051,31 @@ body {
 
 /* ---- 三选一弹窗 ---- */
 .modal-card.card-modal-card {
-  width: min(640px, 100%);
-  max-height: min(620px, calc(var(--vh) - 24px));
-  padding: 18px;
+  width: min(700px, 100%);
+  max-height: min(640px, calc(var(--vh) - 24px));
+  padding: 20px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-.card-head { margin-bottom: 12px; }
+.card-head { margin-bottom: 14px; }
 
 .card-head h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 21px;
   letter-spacing: .04em;
 }
 
 .card-sub {
-  margin: 4px 0 0;
-  font-size: 12px;
+  margin: 5px 0 0;
+  font-size: 13px;
   color: var(--ink-soft);
 }
 
 .buff-cards {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 /* 卡牌按钮：静态 <button>，iOS 触觉覆盖层会盖在它上面 */
@@ -1084,14 +1084,14 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  min-height: 196px;
-  padding: 14px;
+  gap: 7px;
+  min-height: 226px;
+  padding: 16px 15px;
   font: inherit;
   text-align: left;
   color: var(--ink);
   border: 2px solid rgba(140, 96, 56, .22);
-  border-radius: 16px;
+  border-radius: 18px;
   background: #fffdf8;
   box-shadow: 0 4px 12px rgba(140, 96, 56, .10);
   cursor: pointer;
@@ -1125,7 +1125,7 @@ body {
 }
 
 .buff-rarity {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: .08em;
   color: var(--ink-soft);
@@ -1135,35 +1135,61 @@ body {
 .rar-e > .buff-rarity { color: #c47a08; }
 
 .buff-name {
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 800;
   line-height: 1.25;
 }
 
 .buff-desc {
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.55;
 }
 
 .buff-extra {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.55;
+  color: #6b5444;
 }
 
 .buff-cost {
-  font-size: 11.5px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.55;
   color: #cf3c3c;
 }
 
 .buff-foot {
   margin-top: auto;
   padding-top: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-soft);
 }
+
+/* 卡牌文案里的「立即 / 持续 / 代价」小标签 */
+.buff-tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 6px 2px;
+  border-radius: 6px;
+  background: rgba(140, 96, 56, .13);
+  color: #6b4b33;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: .04em;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.buff-cost .buff-tag {
+  background: rgba(208, 52, 44, .12);
+  color: #b32a24;
+}
+
+/* 关键词高亮：绿色=收益，红色=负面，加粗=关键数字/等级 */
+.kw-good { color: #12854a; font-weight: 800; }
+.kw-bad  { color: #d0342c; font-weight: 800; }
+.kw-num  { color: #2f1f14; font-weight: 800; }
 
 .card-foot {
   display: flex;
@@ -1189,17 +1215,27 @@ body {
 @media (max-width: 620px) {
   .modal-card.card-modal-card { padding: 14px; }
 
-  .buff-cards { grid-template-columns: 1fr; gap: 8px; }
+  .buff-cards { grid-template-columns: 1fr; gap: 9px; }
 
   .buff-card {
     min-height: 0;
-    padding: 11px 13px;
-    gap: 3px;
+    padding: 12px 14px;
+    gap: 4px;
   }
 
-  .buff-name { font-size: 16px; }
+  .buff-rarity { font-size: 12px; }
 
-  .buff-foot { margin-top: 3px; padding-top: 0; }
+  .buff-name { font-size: 19px; }
+
+  .buff-desc { font-size: 15px; line-height: 1.5; }
+
+  .buff-extra { font-size: 14.5px; line-height: 1.5; }
+
+  .buff-cost { font-size: 14.5px; line-height: 1.5; }
+
+  .buff-tag { margin-right: 4px; font-size: 12px; }
+
+  .buff-foot { margin-top: 3px; padding-top: 0; font-size: 12px; }
 
   .card-foot-btns {
     flex-wrap: nowrap;
