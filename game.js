@@ -2728,26 +2728,52 @@
     drawTopPreview();
   }
 
-  /* 必杀风暴期间：投掷框四边向内散发金色光芒，随后慢慢淡出（循环脉冲） */
+  /* 必杀风暴期间：投掷框的走马灯金色流光——
+     黄色与浅金色光带交替渐变，沿边框顺时针旋转；框内侧另有一层柔和的向内金色底光。 */
   function drawUltGlow() {
     if (state.ultTimer <= 0) return;
     const elapsed = Math.max(0, ULT_TIME - state.ultTimer);
-    const CYCLE = 2.2;                                    /* 一次「亮起 → 向内散开 → 淡出」的周期（秒） */
-    const t = (elapsed % CYCLE) / CYCLE;                  /* 0 → 1 */
-    const fadeIn = Math.min(1, t / 0.1);                  /* 开头快速亮起 */
-    const fadeOut = Math.pow(1 - t, 1.7);                 /* 之后慢慢渐淡 */
-    const k = fadeIn * fadeOut * Math.min(1, state.ultTimer / 0.6);   /* 风暴结束前 0.6 秒整体收掉 */
-    if (k <= 0.004) return;
-    const reach = 18 + 112 * (1 - Math.pow(1 - t, 2));    /* 光向框内推进的深度（px） */
-    const a = 0.58 * k;
-    const clipR = 24 * view.dpr / view.scale;             /* 与 .stage 的 24px 圆角对齐 */
+    const fade = Math.min(1, state.ultTimer / 0.6) * Math.min(1, elapsed / 0.22);   /* 开头淡入、结束前 0.6 秒收掉 */
+    if (fade <= 0.01) return;
 
-    const gold = (alpha) => 'rgba(255, 187, 45, ' + alpha.toFixed(4) + ')';
+    const clipR = 24 * view.dpr / view.scale;             /* 与 .stage 的 24px 圆角对齐 */
+    const inset = 4;                                      /* 光带贴着边框内侧走 */
+    const R = Math.max(4, clipR - inset);
+    const W2 = W - inset * 2, H2 = H - inset * 2;
+    const straightX = Math.max(0, W2 - 2 * R);
+    const straightY = Math.max(0, H2 - 2 * R);
+    const arc = Math.PI * R / 2;
+    const perim = 2 * straightX + 2 * straightY + 4 * arc;
+
+    /* 沿内缩圆角矩形周长取点（u∈[0,1)）：顶边左→右、右侧向下、底边右→左、左侧向上 = 顺时针 */
+    const framePoint = (u) => {
+      let d = ((u % 1) + 1) % 1 * perim;
+      if (d < straightX) return [inset + R + d, inset];
+      d -= straightX;
+      if (d < arc) { const a = -Math.PI / 2 + d / arc * Math.PI / 2; return [inset + W2 - R + Math.cos(a) * R, inset + R + Math.sin(a) * R]; }
+      d -= arc;
+      if (d < straightY) return [inset + W2, inset + R + d];
+      d -= straightY;
+      if (d < arc) { const a = d / arc * Math.PI / 2; return [inset + W2 - R + Math.cos(a) * R, inset + H2 - R + Math.sin(a) * R]; }
+      d -= arc;
+      if (d < straightX) return [inset + W2 - R - d, inset + H2];
+      d -= straightX;
+      if (d < arc) { const a = Math.PI / 2 + d / arc * Math.PI / 2; return [inset + R + Math.cos(a) * R, inset + H2 - R + Math.sin(a) * R]; }
+      d -= arc;
+      if (d < straightY) return [inset, inset + H2 - R - d];
+      d -= straightY;
+      const a = Math.PI + d / arc * Math.PI / 2;
+      return [inset + R + Math.cos(a) * R, inset + R + Math.sin(a) * R];
+    };
+
+    /* 柔和的金色内光：四边向框内散开（走马灯的底光，不再脉冲渐隐） */
+    const baseA = 0.17 * fade;
+    const reach = 72;
     const edgePaint = (x0, y0, x1, y1) => {
       const g = ctx.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, gold(a));
-      g.addColorStop(0.32, gold(a * 0.5));
-      g.addColorStop(1, gold(0));
+      g.addColorStop(0, 'rgba(255, 190, 52, ' + baseA.toFixed(3) + ')');
+      g.addColorStop(0.45, 'rgba(255, 205, 92, ' + (baseA * 0.42).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(255, 220, 130, 0)');
       return g;
     };
 
@@ -2766,13 +2792,69 @@
     ctx.fillStyle = edgePaint(W, 0, W - reach, 0);
     ctx.fillRect(W - reach, 0, reach, H);
 
-    /* 贴边金线：让「框在发光」更明确，随脉冲一起亮起、淡出 */
-    ctx.strokeStyle = gold(Math.min(1, a * 1.25));
-    ctx.lineWidth = 3;
+    /* 走马灯：SEG 段小折线拼满整圈，每段按自己在周长上的相位取色、取亮度。
+       spin 随 elapsed 增加 → 光带沿路径向前（顺时针）流动；
+       4 个亮段等距分布，颜色在「现在的黄色」与「浅一点的金色」之间交替渐变。 */
+    const SEG = 120;
+    const KICKS = 4;
+    const spin = elapsed / 2.2;                           /* 2.2 秒绕框一圈 */
+    const Y0 = [255, 187, 45];                            /* 现在的黄色 */
+    const Y1 = [255, 236, 168];                           /* 浅一点的金色 */
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    /* 先铺一圈弱底光，保证暗段边框也隐约可见 */
+    ctx.strokeStyle = 'rgba(255, 196, 66, ' + (0.05 * fade).toFixed(3) + ')';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(1.5, 1.5, W - 3, H - 3, Math.max(0, clipR - 1.5));
-    else ctx.rect(1.5, 1.5, W - 3, H - 3);
+    if (ctx.roundRect) ctx.roundRect(inset, inset, W2, H2, R);
+    else ctx.rect(inset, inset, W2, H2);
     ctx.stroke();
+
+    for (let i = 0; i < SEG; i++) {
+      const u0 = i / SEG, u1 = (i + 1) / SEG;
+      const um = (u0 + u1) * 0.5;
+      const p = ((((um - spin) % 1) + 1) % 1);
+      const wave = 0.5 + 0.5 * Math.cos(Math.PI * 2 * p * KICKS);
+      const bright = Math.pow(wave, 2.2);                 /* 亮段与暗缝拉开对比，走马灯节奏更明显 */
+      if (bright < 0.015) continue;
+      const cmix = 0.5 - 0.5 * Math.cos(Math.PI * 2 * p * 2);   /* 相邻亮段黄 / 浅金交替，沿途平滑渐变 */
+      const cr = Math.round(Y0[0] + (Y1[0] - Y0[0]) * cmix);
+      const cg = Math.round(Y0[1] + (Y1[1] - Y0[1]) * cmix);
+      const cb = Math.round(Y0[2] + (Y1[2] - Y0[2]) * cmix);
+      const a = Math.min(1, bright) * fade;
+      const p0 = framePoint(u0), p1 = framePoint(u1);
+
+      /* 外层大光晕 */
+      ctx.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + (a * 0.20).toFixed(3) + ')';
+      ctx.lineWidth = 32;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.stroke();
+
+      /* 中层光晕 */
+      ctx.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + (a * 0.50).toFixed(3) + ')';
+      ctx.lineWidth = 17;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.stroke();
+
+      /* 内层亮芯（最亮处往白金色提一点，更有发光感） */
+      const hot = bright * bright * 0.55;
+      const hr = Math.round(cr + (255 - cr) * hot);
+      const hg = Math.round(cg + (247 - cg) * hot);
+      const hb = Math.round(cb + (220 - cb) * hot);
+      ctx.strokeStyle = 'rgba(' + hr + ',' + hg + ',' + hb + ',' + Math.min(1, 1.15 * a).toFixed(3) + ')';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
@@ -2913,7 +2995,7 @@
     drawAim();
     /* 定格期间把特效的 dt 也压成 0，让它跟世界一起停住 */
     drawEffects(state.freeze > 0 ? 0 : dt);
-    drawUltGlow();               /* 必杀风暴期间：投掷框金色内光 */
+    drawUltGlow();               /* 必杀风暴期间：投掷框走马灯金色流光 */
 
     if (state.flash > 0) {
       ctx.save();
