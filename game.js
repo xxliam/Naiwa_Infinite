@@ -215,7 +215,7 @@
   }
 
   /* ---------------------------------------------------------
-   *  音效（WebAudio；v10 大笑 / 神奶蛙音乐是外部录音，fetch + decodeAudioData 后走同一套 WebAudio）
+   *  音效（WebAudio；v10 大笑 / 神奶蛙音乐 / 连击 15 音效是外部录音，fetch + decodeAudioData 后走同一套 WebAudio）
    * ------------------------------------------------------- */
 
   const Sound = {
@@ -234,6 +234,12 @@
       god: {
         urls: ['assets/audio/god-wait.m4a?v=1', 'assets/audio/god-wait.mp3?v=1'],
         buffer: null, loading: null, src: null, queued: false
+      },
+      /* 连击达到 15 的专属音效（由 zdjd.mp4 原版音频提取，文件固有音量 100%，约 1.1 秒）。
+         exclusive:false = 不打断正在播的大笑 / 神奶蛙音乐，可与它们叠加 */
+      combo: {
+        urls: ['assets/audio/combo15-zdjd.m4a?v=1', 'assets/audio/combo15-zdjd.mp3?v=1'],
+        buffer: null, loading: null, src: null, queued: false, exclusive: false
       }
     },
     unlocked: false,      /* 是否已用静音 buffer 完成过 iOS 首次音频解锁 */
@@ -345,8 +351,11 @@
       const c = this.ensure();
       if (!c) return;
       this.unlock();
-      /* 同一时间只保留一个专属音效：切换试听或连续触发时，先掐掉另一个 */
-      Object.keys(this.clips).forEach((k) => { if (k !== key) this.stopClip(k); });
+      /* 同一时间只保留一个专属音效：切换试听或连续触发时，先掐掉另一个；
+         combo 标了 exclusive:false，不打断长音乐，可与它们叠加 */
+      if (clip.exclusive !== false) {
+        Object.keys(this.clips).forEach((k) => { if (k !== key) this.stopClip(k); });
+      }
       if (!clip.buffer) { clip.queued = true; this.loadClip(key); return; }   /* 还没解码好：解码完成后补放一次 */
       try {
         if (clip.src) { try { clip.src.stop(); } catch (e) { /* 已结束 */ } }
@@ -522,7 +531,7 @@
     skipChance: 0,         // 越级合成概率
     mirrorChance: 0,       // 镜像掉落概率
     dangerY: DANGER_Y,     // 警戒线（冷静 / 贪婪会改它）
-    overLimit: OVER_LIMIT, // 越线判负时长（耐压）
+    overLimit: OVER_LIMIT, // 越线判负时长
     dropMs: DROP_MS,       // 投放冷却（疾风）
     reviveStep: REVIVE_STEP, // 复活币门槛（复活折扣）
     noReviveGrant: false,  // 贪婪契约：不再发放复活币
@@ -1099,13 +1108,6 @@
         pulseDanger();
       } },
 
-    { id: 'pressure', name: '耐压', rarity: 'c', max: 2,
-      desc: '清掉警戒线以上的奶蛙', extra: '越线判负时长 +0.5 秒',
-      apply() {
-        clearAboveDanger();
-        state.overLimit += 0.5;
-      } },
-
     { id: 'swift', name: '疾风', rarity: 'c', max: 2,
       desc: '补落一颗当前「待投放」', extra: '投放冷却 −50ms',
       apply() {
@@ -1671,19 +1673,28 @@
 
   /* —— 连击 —— */
 
+  /* 连击达到 15 时播放专属音效（从 14 及以下跨过 15 才响；断连后重新攒到 15 会再响） */
+  function comboMilestone(prev) {
+    if (prev < 15 && state.combo >= 15) Sound.playClip('combo');
+  }
+
   function bumpCombo() {
+    const prev = state.combo;
     state.combo += 1;
     state.comboTimer = state.comboWindow;
     paintCombo(true);
+    comboMilestone(prev);
     if (state.combo >= 5) {
       state.shake = Math.max(state.shake, Math.min(0.42, 0.08 + state.combo * 0.03));
     }
   }
 
   function addCombo(n) {
+    const prev = state.combo;
     state.combo += n;
     state.comboTimer = state.comboWindow;
     paintCombo(true);
+    comboMilestone(prev);
   }
 
   function comboMult() {
@@ -2287,6 +2298,7 @@
       reset();                 /* reset 里 closeCardPick 会把 paused 放回 false */
       Sound.card();            /* 确认音：听见「叮」说明音效已就绪 */
       scheduleV10Load();       /* v10 笑声趁空闲开始加载（不占首屏） */
+      scheduleComboLoad();     /* 连击 15 音效很小（约 13 KB），开局也顺手预载 */
       if (startHintEl) startHintEl.textContent = '点击后立刻开始游戏';
     };
     const c = Sound.ctx;
@@ -2948,6 +2960,17 @@
     else setTimeout(run, 1200);
   }
 
+  /* 连击 15 音效很小：开局后趁空闲就预载，第一次连击到 15 时零延迟播放 */
+  let comboDeferred = false;
+  function scheduleComboLoad() {
+    const clip = Sound.clips.combo;
+    if (comboDeferred || clip.buffer || clip.loading) return;
+    comboDeferred = true;
+    const run = () => Sound.loadClip('combo');
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 2000 });
+    else setTimeout(run, 800);
+  }
+
   /* 首次交互解锁音频：只挂在 iOS / 桌面都认的经典手势事件上（touchstart / touchend /
      mousedown / mouseup / click / keydown），不挂 pointerdown —— 因为解锁要在手势回调里
      new AudioContext()，而 PointerEvent 在 iOS 上不算手势，先在 pointerdown 里把上下文
@@ -3077,7 +3100,7 @@
       if (Sound.volume > 0) Sound.merge(1);   /* 松手试听一下 */
     });
   }
-  /* Debug 调试：点开「🔊 Debug 调试」后展开两个试听按钮，可选 v10 大笑 / 神奶蛙音乐 */
+  /* Debug 调试：点开「🔊 Debug 调试」后展开试听按钮，可选 v10 大笑 / 神奶蛙音乐 / 连击 15 音效 */
   const debugToggleBtn = document.getElementById('debugToggleBtn');
   const debugPanel = document.getElementById('debugPanel');
   if (debugToggleBtn && debugPanel) {
@@ -3087,12 +3110,13 @@
       debugToggleBtn.setAttribute('aria-expanded', String(open));
     });
   }
-  [['debugLaughBtn', 'laugh'], ['debugGodBtn', 'god']].forEach(([id, key]) => {
+  [['debugLaughBtn', 'laugh'], ['debugGodBtn', 'god'], ['debugComboBtn', 'combo']].forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener('click', () => {
-      /* 在按钮 click 手势里解锁音频再播，开始页 / 局内都能试听 */
+      /* 在按钮 click 手势里解锁音频再播，开始页 / 局内都能试听；试听时一次只播一个 */
       Sound.unlock();
+      Sound.stopAllClips();
       Sound.playClip(key);
     });
   });
