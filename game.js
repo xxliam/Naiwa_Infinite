@@ -303,8 +303,8 @@
       if (this.v10Buffer || this.v10Loading) return;
       const c = this.ctx;
       if (!c || typeof fetch !== 'function') return;
-      /* ?v=2：文件本身已整体衰减到原音量的 70%（-3.1 dB），换 URL 避开旧缓存 */
-      const urls = ['assets/audio/v10-laugh.m4a?v=2', 'assets/audio/v10-laugh.mp3?v=2'];
+      /* ?v=3：文件本身已整体衰减到原音量的 50%（-6 dB），换 URL 避开旧缓存 */
+      const urls = ['assets/audio/v10-laugh.m4a?v=3', 'assets/audio/v10-laugh.mp3?v=3'];
       const decode = (ab) => new Promise((resolve, reject) => {
         let settled = false;
         const ok = (b) => { if (!settled) { settled = true; resolve(b); } };
@@ -2983,6 +2983,14 @@
     volumeRange.addEventListener('change', () => {
       saveVolume();
       if (Sound.volume > 0) Sound.merge(1);   /* 松手试听一下 */
+    });
+  }
+  const debugV10Btn = document.getElementById('debugV10Btn');
+  if (debugV10Btn) {
+    debugV10Btn.addEventListener('click', () => {
+      /* Debug 调试：一键试听 v10 大笑（在按钮 click 手势里解锁音频，开始页/局内都能播） */
+      Sound.unlock();
+      Sound.v10();
     });
   }
   if (settingsModal) {

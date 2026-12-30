@@ -679,6 +679,29 @@ body {
   color: var(--ink-soft);
 }
 
+/* 设置里的 Debug 调试：一键试听 v10 大笑 */
+.settings-debug {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(196, 148, 124, .38);
+}
+
+.settings-debug-btn {
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--brand-dark);
+  border-color: rgba(255, 150, 110, .45);
+  background: rgba(255, 246, 240, .95);
+}
+
+.settings-debug-btn:hover {
+  background: #fff7f1;
+  box-shadow: 0 10px 22px rgba(255, 107, 107, .18);
+}
+
 /* ---------------- 参数提示 ---------------- */
 
 .tips {

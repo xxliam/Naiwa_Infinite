@@ -31,7 +31,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶蛙：无限火力 · 奶蛙肉鸽合成小游戏</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 
@@ -259,6 +259,10 @@
       <input class="volume-range" id="volumeRange" type="range" min="0" max="100" step="1" value="80"
              aria-label="音效音量" aria-valuetext="80%">
       <div class="volume-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+      <div class="settings-debug">
+        <button class="btn settings-debug-btn" id="debugV10Btn" type="button">🔊 Debug 调试</button>
+        <span class="setting-desc">一键播放奶蛙 v10 的大笑音效，测试当前音量下的效果</span>
+      </div>
     </div>
     <footer class="modal-foot">
       <span class="about-foot-note">松手自动保存</span>
@@ -315,7 +319,7 @@
 <script src="assets/naiwa/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/naiwa/blur.js"></script>
-<script src="game.js?v=24"></script>
+<script src="game.js?v=25"></script>
 <!-- 作者简介 -->
 <script src="about.js?v=3"></script>
 </body>
