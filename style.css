@@ -679,7 +679,7 @@ body {
   color: var(--ink-soft);
 }
 
-/* 设置里的 Debug 调试：一键试听 v10 大笑 */
+/* 设置里的 Debug 调试：点开后选择要试听的专属音效（v10 大笑 / 神奶蛙音乐） */
 .settings-debug {
   display: flex;
   flex-direction: column;
@@ -700,6 +700,30 @@ body {
 .settings-debug-btn:hover {
   background: #fff7f1;
   box-shadow: 0 10px 22px rgba(255, 107, 107, .18);
+}
+
+.settings-debug-btn[aria-expanded="true"] {
+  background: #fff7f1;
+  box-shadow: inset 0 0 0 1px rgba(255, 150, 110, .25);
+}
+
+.settings-debug-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-debug-panel[hidden] { display: none; }
+
+.settings-debug-panel .setting-desc {
+  padding: 0 2px;
+}
+
+.settings-debug-sfx {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, .92);
 }
 
 /* ---------------- 参数提示 ---------------- */

@@ -215,16 +215,27 @@
   }
 
   /* ---------------------------------------------------------
-   *  音效（WebAudio；v10 笑声是外部录音，fetch + decodeAudioData 后走同一套 WebAudio）
+   *  音效（WebAudio；v10 大笑 / 神奶蛙音乐是外部录音，fetch + decodeAudioData 后走同一套 WebAudio）
    * ------------------------------------------------------- */
 
   const Sound = {
     ctx: null,
     master: null,
-    v10Buffer: null,      /* 解码后的 v10 笑声（AudioBuffer），只通过 WebAudio 播放 */
-    v10Loading: null,     /* 正在加载 / 解码的 Promise，避免重复请求 */
-    v10Src: null,         /* 正在播放的 AudioBufferSourceNode（重开 / 切后台时停掉） */
-    v10Queued: false,     /* 解码还没完成就合出了 v10：解码完成后补放一次 */
+    /* 专属音效片段。每个 clip：buffer 是解码后的 AudioBuffer，loading 是加载 Promise，
+       src 是正在播放的 AudioBufferSourceNode，queued 表示加载完成前触发过、完成后补放一次。
+       同一时间只保留一个在播：新音效开始前会先停掉另一个。 */
+    clips: {
+      /* 奶蛙 v10 专属笑声（奶龙捧腹大笑，文件固有音量 50% / -6 dB） */
+      laugh: {
+        urls: ['assets/audio/v10-laugh.m4a?v=3', 'assets/audio/v10-laugh.mp3?v=3'],
+        buffer: null, loading: null, src: null, queued: false
+      },
+      /* 神奶蛙专属音乐（由 wait.mp4 原版音频提取，文件固有音量 100%） */
+      god: {
+        urls: ['assets/audio/god-wait.m4a?v=1', 'assets/audio/god-wait.mp3?v=1'],
+        buffer: null, loading: null, src: null, queued: false
+      }
+    },
     unlocked: false,      /* 是否已用静音 buffer 完成过 iOS 首次音频解锁 */
     volume: (() => {
       const raw = localStorage.getItem(VOLUME_KEY);
@@ -291,20 +302,19 @@
       g.gain.setTargetAtTime(this.volume, c.currentTime, 0.01);
     },
 
-    /* —— 奶蛙 v10 专属音效（assets/audio/v10-laugh.*，奶龙捧腹大笑）——
-       不用 <audio>，而是把录音 fetch 下来 decodeAudioData 成 AudioBuffer，合成出 v10 时
+    /* —— 专属音效（v10 大笑、神奶蛙音乐）——
+       不用 <audio>，而是把录音 fetch 下来 decodeAudioData 成 AudioBuffer，合成出对应奶蛙时
        才新建一个 AudioBufferSourceNode 送进 masterGain。原因：iOS Safari 下用「静音
        play() → 暂停 → 解除静音」解锁 <audio> 时，play() 的 promise 要等解码管线真正起播
        才 resolve，慢设备（如 iPhone 11）上回调会晚几百毫秒，暂停/解除静音的时机对不上，
        就会在解锁那一瞬间漏出声音，或暂停没生效、过一会儿自己响起来。
-       走 WebAudio 则完全不存在隐藏播放：不合成出 v10 就不会有任何声音，音量也天然跟着
+       走 WebAudio 则完全不存在隐藏播放：没合出对应奶蛙就不会有任何声音，音量也天然跟着
        masterGain（设置里的主音量）走。 */
-    loadV10() {
-      if (this.v10Buffer || this.v10Loading) return;
+    loadClip(key) {
+      const clip = this.clips[key];
+      if (!clip || clip.buffer || clip.loading) return;
       const c = this.ctx;
       if (!c || typeof fetch !== 'function') return;
-      /* ?v=3：文件本身已整体衰减到原音量的 50%（-6 dB），换 URL 避开旧缓存 */
-      const urls = ['assets/audio/v10-laugh.m4a?v=3', 'assets/audio/v10-laugh.mp3?v=3'];
       const decode = (ab) => new Promise((resolve, reject) => {
         let settled = false;
         const ok = (b) => { if (!settled) { settled = true; resolve(b); } };
@@ -315,43 +325,52 @@
         } catch (e) { bad(e); }
       });
       const tryLoad = (i) => {
-        if (i >= urls.length) return Promise.resolve(null);
-        return fetch(urls[i])
+        if (i >= clip.urls.length) return Promise.resolve(null);
+        return fetch(clip.urls[i])
           .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
           .then(decode)
           .catch(() => tryLoad(i + 1));
       };
-      this.v10Loading = tryLoad(0).then((buf) => {
-        this.v10Loading = null;
-        if (!buf) { this.v10Queued = false; return; }
-        this.v10Buffer = buf;
-        if (this.v10Queued) { this.v10Queued = false; this.v10(); }   /* 解码完成前就合出了 v10：补放 */
-      }, () => { this.v10Loading = null; this.v10Queued = false; });
+      clip.loading = tryLoad(0).then((buf) => {
+        clip.loading = null;
+        if (!buf) { clip.queued = false; return; }
+        clip.buffer = buf;
+        if (clip.queued) { clip.queued = false; this.playClip(key); }   /* 解码完成前就触发了：补放 */
+      }, () => { clip.loading = null; clip.queued = false; });
     },
 
-    v10() {
-      if (this.volume <= 0) return;
+    playClip(key) {
+      const clip = this.clips[key];
+      if (!clip || this.volume <= 0) return;
       const c = this.ensure();
       if (!c) return;
       this.unlock();
-      if (!this.v10Buffer) { this.v10Queued = true; this.loadV10(); return; }   /* 还没解码好：解码完成后补放一次 */
+      /* 同一时间只保留一个专属音效：切换试听或连续触发时，先掐掉另一个 */
+      Object.keys(this.clips).forEach((k) => { if (k !== key) this.stopClip(k); });
+      if (!clip.buffer) { clip.queued = true; this.loadClip(key); return; }   /* 还没解码好：解码完成后补放一次 */
       try {
-        if (this.v10Src) { try { this.v10Src.stop(); } catch (e) { /* 已结束 */ } }
+        if (clip.src) { try { clip.src.stop(); } catch (e) { /* 已结束 */ } }
         const src = c.createBufferSource();
-        src.buffer = this.v10Buffer;
+        src.buffer = clip.buffer;
         src.connect(this.masterGain(c));
-        src.onended = () => { if (this.v10Src === src) this.v10Src = null; };
+        src.onended = () => { if (clip.src === src) clip.src = null; };
         src.start(0);
-        this.v10Src = src;
+        clip.src = src;
       } catch (e) { /* 忽略 */ }
     },
 
-    stopV10() {
-      this.v10Queued = false;
-      const src = this.v10Src;
+    stopClip(key) {
+      const clip = this.clips[key];
+      if (!clip) return;
+      clip.queued = false;
+      const src = clip.src;
       if (!src) return;
-      this.v10Src = null;
+      clip.src = null;
       try { src.stop(); } catch (e) { /* 已结束 */ }
+    },
+
+    stopAllClips() {
+      Object.keys(this.clips).forEach((k) => this.stopClip(k));
     },
 
     tone(freq, freq2, dur, vol, type) {
@@ -918,8 +937,14 @@
           burst(mx, my, 4, 16, 300);
         }
         Sound.merge(nt, state.combo);
-        if (nt === LAUGH_TIER) Sound.v10();   /* 合成出奶蛙 v10：来一段奶龙捧腹大笑 */
-        else if (nt >= 7) scheduleV10Load();  /* 已到 v8 / v9：离 v10 只差一两步，提前把笑声下下来 */
+        if (nt === LAUGH_TIER) {
+          Sound.playClip('laugh');           /* 合成出奶蛙 v10：来一段奶龙捧腹大笑 */
+          scheduleGodLoad();                 /* 再合一只 v10 就是神奶蛙：提前把神奶蛙音乐下下来 */
+        } else if (nt === MAX_TIER) {
+          Sound.playClip('god');             /* 合成出神奶蛙：播放专属音乐 */
+        } else if (nt >= 7) {
+          scheduleV10Load();                 /* 已到 v8 / v9：离 v10 只差一两步，提前把笑声下下来 */
+        }
         haptic(6 + nt);
         if (crit) {
           state.shake = Math.max(state.shake, 0.85);
@@ -1591,8 +1616,14 @@
       state.balls.push(nb);
       burst(b.x, b.y, nt, 14, 230);
       Sound.merge(nt);
-      if (nt === LAUGH_TIER) Sound.v10();   /* 卡牌把奶蛙升到 v10 也算「出 v10」 */
-      else if (nt >= 7) scheduleV10Load();
+      if (nt === LAUGH_TIER) {
+        Sound.playClip('laugh');           /* 卡牌把奶蛙升到 v10 也算「出 v10」 */
+        scheduleGodLoad();
+      } else if (nt === MAX_TIER) {
+        Sound.playClip('god');             /* 卡牌把奶蛙升到神奶蛙：播放专属音乐 */
+      } else if (nt >= 7) {
+        scheduleV10Load();
+      }
       count++;
     }
     if (count) state.flash = Math.max(state.flash, 0.7);
@@ -2241,7 +2272,7 @@
 
   /* 游戏结束 → 回到开始页：清掉这一局（分数、构筑、棋盘），再显示开始页 */
   function enterStartScreen() {
-    Sound.stopV10();
+    Sound.stopAllClips();
     reset();
     showStartScreen();
   }
@@ -2281,7 +2312,7 @@
   }
 
   function reset() {
-    Sound.stopV10();          /* 重开时掐掉还没笑完的 v10 音效 */
+    Sound.stopAllClips();     /* 重开时掐掉还没播完的专属音效（v10 大笑 / 神奶蛙音乐） */
     state.balls.length = 0;
     state.particles.length = 0;
     state.floats.length = 0;
@@ -2845,13 +2876,25 @@
      鼠标保持「移动瞄准、按下即投」的桌面手感。 */
   let touchAiming = false;
 
-  /* v10 笑声（148 KB + 解码）不占首屏：等用户真正开始玩之后、浏览器空闲时再下载解码。
-     首次交互只负责恢复 AudioContext（iOS Safari 要求）并把加载排进空闲队列。 */
+  /* 专属音效（约 180–260 KB + 解码）不占首屏：等用户真正开始玩 / 合出高阶奶蛙后，
+     浏览器空闲时再下载解码。首次交互只负责恢复 AudioContext（iOS Safari 要求）。 */
   let v10Deferred = false;
   function scheduleV10Load() {
-    if (v10Deferred || Sound.v10Buffer || Sound.v10Loading) return;
+    const clip = Sound.clips.laugh;
+    if (v10Deferred || clip.buffer || clip.loading) return;
     v10Deferred = true;
-    const run = () => Sound.loadV10();
+    const run = () => Sound.loadClip('laugh');
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 3000 });
+    else setTimeout(run, 1200);
+  }
+
+  /* 神奶蛙音乐更靠后：等合出第一只 v10 再空闲加载（再合一只 v10 才会出神奶蛙，时间充裕） */
+  let godDeferred = false;
+  function scheduleGodLoad() {
+    const clip = Sound.clips.god;
+    if (godDeferred || clip.buffer || clip.loading) return;
+    godDeferred = true;
+    const run = () => Sound.loadClip('god');
     if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 3000 });
     else setTimeout(run, 1200);
   }
@@ -2871,8 +2914,8 @@
   });
 
   /* 切后台 / 离开页面（含 bfcache 返回）时停掉还没笑完的 v10 笑声，避免回来时接着响 */
-  window.addEventListener('pagehide', () => Sound.stopV10());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.stopV10(); });
+  window.addEventListener('pagehide', () => Sound.stopAllClips());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.stopAllClips(); });
 
   stage.addEventListener('pointermove', (e) => {
     if (state.over || state.paused) return;
@@ -2985,14 +3028,25 @@
       if (Sound.volume > 0) Sound.merge(1);   /* 松手试听一下 */
     });
   }
-  const debugV10Btn = document.getElementById('debugV10Btn');
-  if (debugV10Btn) {
-    debugV10Btn.addEventListener('click', () => {
-      /* Debug 调试：一键试听 v10 大笑（在按钮 click 手势里解锁音频，开始页/局内都能播） */
-      Sound.unlock();
-      Sound.v10();
+  /* Debug 调试：点开「🔊 Debug 调试」后展开两个试听按钮，可选 v10 大笑 / 神奶蛙音乐 */
+  const debugToggleBtn = document.getElementById('debugToggleBtn');
+  const debugPanel = document.getElementById('debugPanel');
+  if (debugToggleBtn && debugPanel) {
+    debugToggleBtn.addEventListener('click', () => {
+      const open = debugPanel.hidden;
+      debugPanel.hidden = !open;
+      debugToggleBtn.setAttribute('aria-expanded', String(open));
     });
   }
+  [['debugLaughBtn', 'laugh'], ['debugGodBtn', 'god']].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('click', () => {
+      /* 在按钮 click 手势里解锁音频再播，开始页 / 局内都能试听 */
+      Sound.unlock();
+      Sound.playClip(key);
+    });
+  });
   if (settingsModal) {
     settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
     ['settingsClose', 'settingsOk'].forEach((id) => {

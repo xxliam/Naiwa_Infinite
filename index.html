@@ -31,7 +31,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶蛙：无限火力 · 奶蛙肉鸽合成小游戏</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 
@@ -260,8 +260,12 @@
              aria-label="音效音量" aria-valuetext="80%">
       <div class="volume-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
       <div class="settings-debug">
-        <button class="btn settings-debug-btn" id="debugV10Btn" type="button">🔊 Debug 调试</button>
-        <span class="setting-desc">一键播放奶蛙 v10 的大笑音效，测试当前音量下的效果</span>
+        <button class="btn settings-debug-btn" id="debugToggleBtn" type="button" aria-expanded="false" aria-controls="debugPanel">🔊 Debug 调试</button>
+        <div class="settings-debug-panel" id="debugPanel" hidden>
+          <span class="setting-desc">选择要试听的音效（音量跟随上方滑条）：</span>
+          <button class="btn settings-debug-sfx" id="debugLaughBtn" type="button">😂 奶蛙 v10 大笑</button>
+          <button class="btn settings-debug-sfx" id="debugGodBtn" type="button">🎵 神奶蛙音乐</button>
+        </div>
       </div>
     </div>
     <footer class="modal-foot">
@@ -319,7 +323,7 @@
 <script src="assets/naiwa/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/naiwa/blur.js"></script>
-<script src="game.js?v=25"></script>
+<script src="game.js?v=26"></script>
 <!-- 作者简介 -->
 <script src="about.js?v=3"></script>
 </body>
