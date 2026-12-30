@@ -1190,6 +1190,32 @@ body {
 .kw-good { color: #12854a; font-weight: 800; }
 .kw-bad  { color: #d0342c; font-weight: 800; }
 .kw-num  { color: #2f1f14; font-weight: 800; }
+.buff-cost .kw-num { color: #b32a24; }      /* 代价里的数字保持红色 */
+
+/* ---- 恶魔房：第 4 张「恶魔契约」黑卡 + 4 列布局 ---- */
+.modal-card.card-modal-card.has-demon { width: min(880px, 100%); max-height: calc(var(--vh) - 20px); }
+.buff-cards.has-demon { grid-template-columns: repeat(4, 1fr); }
+
+.buff-card.demon {
+  color: #f7e8df;
+  border-color: #b3261e;
+  background: linear-gradient(180deg, #2a1719, #1a1113 72%);
+  box-shadow: 0 6px 18px rgba(70, 12, 10, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.buff-card.demon:hover { box-shadow: 0 12px 26px rgba(120, 20, 16, .45); }
+.buff-card.demon.is-picked {
+  box-shadow: 0 0 0 4px rgba(226, 70, 60, .6), 0 14px 28px rgba(60, 10, 8, .45);
+}
+.buff-card.demon .buff-rarity { color: #ff9a8f; letter-spacing: .04em; }
+.buff-card.demon .buff-extra { color: #d8c1b3; }
+.buff-card.demon .buff-cost { color: #ff938b; }
+.buff-card.demon .buff-foot { color: #b79f92; }
+.buff-card.demon .buff-tag { background: rgba(255, 255, 255, .10); color: #f3d9c9; }
+.buff-card.demon .buff-cost .buff-tag { background: rgba(255, 110, 100, .18); color: #ffb0a8; }
+.buff-card.demon .kw-good { color: #7ee2a0; }
+.buff-card.demon .kw-bad { color: #ff958c; }
+.buff-card.demon .kw-num { color: #fff0dc; }
+.buff-card.demon .buff-cost .kw-num { color: #ffb0a8; }
 
 .card-foot {
   display: flex;
@@ -1216,6 +1242,7 @@ body {
   .modal-card.card-modal-card { padding: 14px; }
 
   .buff-cards { grid-template-columns: 1fr; gap: 9px; }
+  .buff-cards.has-demon { grid-template-columns: 1fr; }
 
   .buff-card {
     min-height: 0;
@@ -1320,6 +1347,27 @@ body {
 }
 
 .crit-chip.pop { animation: revivePop .5s cubic-bezier(.2, .9, .3, 1.5); }
+
+/* ---- 诅咒徽章（恶魔交易层数，暴击下方） ---- */
+.curse-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #ffe9f4;
+  background: linear-gradient(135deg, #7b3b93, #481b5e);
+  box-shadow: 0 3px 10px rgba(70, 18, 92, .42), inset 0 1px 0 rgba(255, 255, 255, .3);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.curse-chip.pop { animation: revivePop .5s cubic-bezier(.2, .9, .3, 1.5); }
+.curse-word { font-size: 11px; }
 
 /* ---- 选卡 / 触发时的即时横幅 ---- */
 /* 窄条单行：尽量不挡棋盘中央的「待投放」预览球 */

@@ -140,6 +140,7 @@
   const cardBtns      = Array.prototype.slice.call(document.querySelectorAll('#cardModal .buff-card'));
   const cardSkipBtn   = document.getElementById('cardSkipBtn');
   const cardGrid      = document.getElementById('buffCards');
+  const cardCardEl    = cardModal ? cardModal.querySelector('.card-modal-card') : null;
   const buffBox       = document.getElementById('buffBox');
   const buffChips     = document.getElementById('buffChips');
   const overBuffs     = document.getElementById('overBuffs');
@@ -151,6 +152,8 @@
   const shieldCountEl = document.getElementById('shieldCount');
   const critBadge     = document.getElementById('critBadge');
   const critCountEl   = document.getElementById('critCount');
+  const curseBadge    = document.getElementById('curseBadge');
+  const curseCountEl  = document.getElementById('curseCount');
   const comboBadge    = document.getElementById('comboBadge');
   const comboCountEl  = document.getElementById('comboCount');
   const ultBtn        = document.getElementById('ultBtn');
@@ -552,6 +555,11 @@
     v6Bonus: 0,            // 合成奶蛙 v6 及以上额外加分（大进化）
     topBonus: 0,           // 合成奶蛙 v10 及以上额外加分（克隆）
     dice: false,           // 命运骰子：每次选卡再掷一次
+    curses: 0,             // 诅咒层数（诅咒宝箱）：每层得分 +20%，越线判负时长 −0.15 秒
+    scoreMult: 1,          // 血契等「所有得分 ×N」的额外乘区
+    selfEat: false,        // 自噬：定时升级最小一颗 + 定时扣分
+    selfEatUpT: 0,         // 自噬：距下次升级已累计秒数
+    selfEatLossT: 0,       // 自噬：距下次扣分已累计秒数
 
     /* —— 连击 —— */
     combo: 0,
@@ -1036,7 +1044,9 @@
   /* 加分：默认吃「连锁计分 × 贪婪契约」倍率；flat=true 时原样加（跳过奖励）。
      返回实际加到的分数，方便飘字和结算显示。 */
   function addScore(n, x, y, text, flat) {
-    const mult = flat ? 1 : state.comboMul * (state.greed ? 1.5 : 1);
+    /* 连锁计分 / 贪婪契约只放大非 flat 得分；血契与诅咒作用于所有得分 */
+    const mult = (flat ? 1 : state.comboMul * (state.greed ? 1.5 : 1))
+      * state.scoreMult * (1 + 0.2 * state.curses);
     const gained = Math.round(n * mult);
     state.score += gained;
     if (state.score > state.best) {
@@ -1193,6 +1203,14 @@
         paintUlt();
         state.flash = Math.max(state.flash, 0.35);
         Sound.card();
+      } },
+
+    { id: 'curse_chest', name: '诅咒宝箱', rarity: 'c', max: 3,
+      desc: '+80 分，必杀能量 +20', extra: '诅咒 +1：所有得分 +20%，越线判负时长 −0.15 秒',
+      apply() {
+        addScore(80, W / 2, 260, '+80', true);
+        addEnergy(20);
+        applyCurse(1);
       } },
 
     /* —— 稀有 —— */
@@ -1368,6 +1386,25 @@
         }
       } },
 
+    { id: 'blood_pact', name: '血契', rarity: 'r', max: 1,
+      desc: '', extra: '所有得分 ×1.75，合成能量 +50%',
+      cost: '本局不再发放复活币',
+      apply() {
+        state.scoreMult = Math.round(state.scoreMult * 1.75 * 100) / 100;
+        state.energyMul = Math.round((state.energyMul + 0.5) * 100) / 100;
+        state.noReviveGrant = true;
+        state.flash = Math.max(state.flash, 0.6);
+        state.shake = Math.max(state.shake, 0.4);
+        Sound.bonus();
+      } },
+
+    { id: 'roulette', name: '赌命轮盘', rarity: 'r', max: 2,
+      desc: '', extra: '每次选卡后转 1 次轮盘（可叠 2 层）：40% +80~200 分 / 30% +1 复活币 / 20% 落一颗 奶蛙 v5 / 10% 当前分数 −10%',
+      apply() {
+        state.flash = Math.max(state.flash, 0.4);
+        Sound.card();
+      } },
+
     /* —— 史诗 —— */
     { id: 'undying', name: '不屈', rarity: 'e', max: 1,
       desc: '清掉警戒线以上的奶蛙，获得 🛡 护盾', extra: '越线时自动免费复活 1 次',
@@ -1514,6 +1551,16 @@
           state.floats.push({ x: W / 2, y: 260, text: '💸 梭哈失败 −' + loss, life: 1.7, big: true });
           Sound.over();
         }
+      } },
+
+    { id: 'self_eat', name: '自噬', rarity: 'e', max: 1,
+      desc: '把最小一颗升 1 级并 +1 连击', extra: '每 4 秒把最小一颗升 1 级（最高到 奶蛙 v10）并 +1 连击',
+      cost: '每 12 秒扣当前分数 4%（最低扣 30）',
+      apply() {
+        if (selfEatUpgrade()) addCombo(1);
+        state.selfEat = true;
+        state.selfEatUpT = 0;
+        state.selfEatLossT = 0;
       } }
   ];
 
@@ -1533,6 +1580,41 @@
     const y = Math.max(DROP_Y, FRUITS[tier].r + 6);   /* 大球贴顶放，避免上半截被裁掉 */
     state.balls.push(makeBall(clamp(x, lo, hi), y, tier, 0, 130));
     Sound.drop();
+  }
+
+  /* 赌命轮盘：每次选卡后按层数转 N 次。返回给顶部横幅的一句话总结。 */
+  function spinRoulette(times) {
+    const parts = [];
+    for (let i = 0; i < times; i++) {
+      const r = Math.random();
+      if (r < 0.40) {
+        const gain = 80 + Math.floor(Math.random() * 121);
+        addScore(gain, W / 2, 300, '🎰 +' + gain, true);
+        parts.push('+' + gain + ' 分');
+      } else if (r < 0.70) {
+        if (state.noReviveGrant) {
+          addScore(150, W / 2, 300, '🎰 +150', true);
+          parts.push('血契改判 +150 分');
+        } else {
+          state.revives++;
+          paintRevives(true);
+          state.floats.push({ x: W / 2, y: 260, text: '🎰 +1 复活币', life: 1.4, big: true });
+          parts.push('+1 复活币');
+        }
+      } else if (r < 0.90) {
+        dropBonusBall(W / 2, 4);
+        parts.push('落 奶蛙 v5');
+      } else {
+        const loss = Math.round(state.score * 0.1);
+        if (loss > 0) {
+          state.score -= loss;
+          if (scoreEl) { scoreEl.textContent = state.score; bump(scoreEl); }
+          state.floats.push({ x: W / 2, y: 270, text: '🎰 −' + loss, life: 1.6, big: true });
+        }
+        parts.push('分数 −10%' + (loss > 0 ? '（−' + loss + '）' : ''));
+      }
+    }
+    return parts.length ? '🎰 轮盘：' + parts.join('；') : '';
   }
 
   /* 命运骰子：1–6 点对应不同分数（small=true 为选卡附带的小骰） */
@@ -1632,6 +1714,49 @@
     return count;
   }
 
+  /* —— 自噬（恶魔交易） ——
+     每 4 秒把最小一颗升 1 级（最高升到 v10，不把 v10 升成神奶蛙）并 +1 连击；
+     每 12 秒按当前分数扣 4%，最低扣 30。定时器在 update() 里推进。 */
+  function selfEatUpgrade() {
+    let pick = null;
+    for (let i = 0; i < state.balls.length; i++) {
+      const b = state.balls[i];
+      if (b.dead || b.tier >= LAUGH_TIER) continue;
+      if (!pick || b.r < pick.r) pick = b;
+    }
+    if (!pick) return false;
+    const idx = state.balls.indexOf(pick);
+    if (idx < 0) return false;
+    const nt = pick.tier + 1;
+    const nr = FRUITS[nt].r;
+    const nx = clamp(pick.x, WALL + nr, W - WALL - nr);
+    const ny = Math.min(pick.y, H - WALL - nr);
+    state.balls.splice(idx, 1);
+    const nb = makeBall(nx, ny, nt, pick.vx * 0.5, pick.vy * 0.5 - 140);
+    nb.landed = true;
+    nb.popAt = performance.now();
+    state.balls.push(nb);
+    burst(pick.x, pick.y, nt, 14, 230);
+    Sound.merge(nt);
+    if (nt === LAUGH_TIER) {
+      Sound.playClip('laugh');           /* 升到 v10 也按「出 v10」处理 */
+      scheduleGodLoad();
+    } else if (nt >= 7) {
+      scheduleV10Load();
+    }
+    state.flash = Math.max(state.flash, 0.45);
+    return true;
+  }
+
+  function selfEatTax() {
+    const loss = Math.min(state.score, Math.max(30, Math.round(state.score * 0.04)));
+    if (loss <= 0) return;
+    state.score -= loss;
+    if (scoreEl) { scoreEl.textContent = state.score; bump(scoreEl); }
+    state.floats.push({ x: W / 2, y: 250, text: '🩸 自噬 −' + loss, life: 1.6, big: true });
+    Sound.drop();
+  }
+
   /* 警戒线变动的脉冲高亮（冷静 / 贪婪） */
   function pulseDanger() {
     state.dangerPulseUntil = performance.now() + 1300;
@@ -1669,6 +1794,30 @@
       critBadge.hidden = true;
       critBadge.classList.remove('pop');
     }
+  }
+
+  /* —— 诅咒（恶魔交易） —— */
+  function paintCurse(pop) {
+    if (!curseBadge) return;
+    if (curseCountEl) curseCountEl.textContent = '×' + state.curses;
+    if (state.curses > 0) {
+      curseBadge.hidden = false;
+      if (pop) {
+        curseBadge.classList.remove('pop');
+        void curseBadge.offsetWidth;
+        curseBadge.classList.add('pop');
+      }
+    } else {
+      curseBadge.hidden = true;
+      curseBadge.classList.remove('pop');
+    }
+  }
+
+  function applyCurse(delta) {
+    state.curses = Math.max(0, Math.min(3, state.curses + delta));
+    /* 每层诅咒：所有得分 +20%（addScore 里算），越线判负时长 −0.15 秒 */
+    state.overLimit = Math.max(0.6, OVER_LIMIT - state.curses * 0.15);
+    paintCurse(true);
   }
 
   /* —— 连击 —— */
@@ -1855,6 +2004,19 @@
     return out;
   }
 
+  /* 恶魔房：三选一时约 10% 概率多出一张带代价的「恶魔契约」黑卡（可跳过）。
+     前两次选卡不出；必须还有可用、且不在当前三张里的带代价卡。 */
+  function rollDemonRoom(options) {
+    if (state.cardsOffered <= 2) return null;
+    if (Math.random() >= 0.10) return null;
+    const used = {};
+    for (let i = 0; i < options.length; i++) used[options[i].id] = true;
+    const pool = CARDS.filter((c) => c.cost && cardAvailable(c, used));
+    if (!pool.length) return null;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    return Object.assign({}, pick, { demon: true });
+  }
+
   function describeFoot(card) {
     const owned = ownedStacks(card.id);
     let t = card.max > 1 ? ('最多叠 ' + card.max + ' 层') : '不可叠加';
@@ -1872,6 +2034,8 @@
       /不再发放复活币/g,
       /棋盘空间\s*−\d+px（警戒线下压）/g,
       /当前分数\s*−\d+%/g,
+      /越线判负时长\s*−\d+(?:\.\d+)?\s*秒/g,
+      /诅咒\s*\+\d+/g,
       /−\d+%/g
     ]],
     ['kw-good', [
@@ -1890,7 +2054,7 @@
       /\+\d+(?:\.\d+)?(?:\s*~\s*\d+(?:\.\d+)?)?\s*(?:分|枚|层|%|秒|级|点)?/g,
       /(?:连击|重抽次数|必杀能量|掉落池最低阶)\s*\+\d+/g,
       /各升\s*\d+\s*级|升\s*\d+\s*级/g,
-      /清掉|吸走|吸拢|空投|补落|落下|再落|免费|护盾|复活币|复活|暴击|翻倍|重抽|必杀|能量|连击|复制|必出|金奶蛙|连跳一级|权重翻倍|可叠加|连锁合成|震屏/g
+      /清掉|吸走|吸拢|空投|补落|落一颗|落下|再落|免费|护盾|复活币|复活|暴击|翻倍|重抽|必杀|能量|连击|复制|必出|金奶蛙|连跳一级|权重翻倍|可叠加|连锁合成|震屏/g
     ]],
     ['kw-num', [
       /v\d+(?:\s*\/\s*v\d+)?/g,
@@ -1934,8 +2098,9 @@
   /* 只改内部 span，不动按钮本身（不能清掉 iOS 触觉覆盖层和 ios-haptic-host） */
   function fillCardButton(btn, card) {
     btn.hidden = false;
-    btn.classList.remove('rar-c', 'rar-r', 'rar-e', 'is-picked', 'is-dim');
+    btn.classList.remove('rar-c', 'rar-r', 'rar-e', 'is-picked', 'is-dim', 'demon');
     btn.classList.add('rar-' + card.rarity);
+    btn.classList.toggle('demon', !!card.demon);
     btn.dataset.cardId = card.id;
     const set = (sel, text) => {
       const el = btn.querySelector(sel);
@@ -1944,7 +2109,7 @@
       el.hidden = !text;
     };
     const rarityEl = btn.querySelector('.buff-rarity');
-    if (rarityEl) rarityEl.textContent = RARITY_LABEL[card.rarity] + (card.cost ? ' · 有代价' : '');
+    if (rarityEl) rarityEl.textContent = card.demon ? '😈 恶魔契约 · 有代价' : (RARITY_LABEL[card.rarity] + (card.cost ? ' · 有代价' : ''));
     const setRich = (sel, text, tag) => {
       const el = btn.querySelector(sel);
       if (!el) return;
@@ -1988,19 +2153,28 @@
     overBuffs.hidden = ownedChipsInto(overBuffChips) === 0;
   }
 
-  /* 把一组选项填到三个槽位里 */
+  /* 把一组选项填到槽位里（前 3 张正常卡；恶魔房开启时第 4 张是黑卡） */
   function showCardOptions(options) {
     cardOptions = options;
+    const hasDemon = options.length > 3;
+    if (cardGrid) cardGrid.classList.toggle('has-demon', hasDemon);
+    if (cardCardEl) cardCardEl.classList.toggle('has-demon', hasDemon);
     cardBtns.forEach((btn, i) => {
       const card = options[i];
       if (!card) {
         btn.hidden = true;
-        btn.classList.remove('rar-c', 'rar-r', 'rar-e', 'is-picked', 'is-dim');
+        btn.classList.remove('rar-c', 'rar-r', 'rar-e', 'is-picked', 'is-dim', 'demon');
         btn.dataset.cardId = '';
         return;
       }
       fillCardButton(btn, card);
     });
+  }
+
+  function paintCardSub(options) {
+    if (!cardSub) return;
+    const demon = !!(options && options.length > 3);
+    cardSub.textContent = '第 ' + state.cardsOffered + ' 张 · 当前 ' + state.score + ' 分 · 选一张当场生效' + (demon ? ' · 😈 恶魔房开启' : '');
   }
 
   function paintCardFoot() {
@@ -2036,6 +2210,7 @@
     const options = drawCards(3, state.cardsOffered, exclude);
     if (options.length) {
       showCardOptions(options);
+      paintCardSub(options);
       Sound.drop();
     } else {
       closeCardPick();
@@ -2054,8 +2229,11 @@
     const exclude = cardOptions.map((c) => c.id);
     const options = drawCards(3, state.cardsOffered, exclude, state.rareReroll);
     if (!options.length) return;            /* 卡池见底：不扣次数 */
+    const demon = rollDemonRoom(options);
+    if (demon) options.push(demon);
     state.rerollsLeft--;
     showCardOptions(options);
+    paintCardSub(options);
     paintCardFoot();
     Sound.card();
   }
@@ -2071,6 +2249,10 @@
     state.pendingCards--;
     state.cardsOffered++;
     const options = drawCards(3, state.cardsOffered);
+    if (options.length) {
+      const demon = rollDemonRoom(options);
+      if (demon) options.push(demon);
+    }
 
     /* 卡池全叠满了：直接折算成跳过奖励，不再弹窗 */
     if (!options.length) {
@@ -2084,7 +2266,7 @@
     banMode = false;
     if (cardModal) cardModal.classList.remove('ban-mode');
     showCardOptions(options);
-    if (cardSub) cardSub.textContent = '第 ' + state.cardsOffered + ' 张 · 当前 ' + state.score + ' 分 · 选一张当场生效';
+    paintCardSub(options);
     paintCardFoot();
 
     state.paused = true;
@@ -2101,8 +2283,9 @@
     pickedCard = null;
     banMode = false;
     if (cardModal) cardModal.classList.remove('ban-mode');
-    if (cardGrid) cardGrid.classList.remove('picking');
-    cardBtns.forEach((btn) => btn.classList.remove('is-picked', 'is-dim'));
+    if (cardGrid) cardGrid.classList.remove('picking', 'has-demon');
+    if (cardCardEl) cardCardEl.classList.remove('has-demon');
+    cardBtns.forEach((btn) => btn.classList.remove('is-picked', 'is-dim', 'demon'));
     if (cardModal) {
       cardModal.classList.remove('show');
       cardModal.setAttribute('aria-hidden', 'true');
@@ -2131,9 +2314,16 @@
   function finishCardPick() {
     if (!pickingCard) return;
     const card = pickedCard;
+    const spins = ownedStacks('roulette');
     closeCardPick();
     if (card) {
-      showToast('「' + card.name + '」', card.desc + (card.cost ? ' · 代价：' + card.cost : ''), card.rarity);
+      const base = card.desc || card.extra || '';
+      let msg = base + (card.cost ? (base ? ' · ' : '') + '代价：' + card.cost : '');
+      if (spins > 0) {
+        const roll = spinRoulette(spins);
+        if (roll) msg += (msg ? ' · ' : '') + roll;
+      }
+      showToast('「' + card.name + '」', msg, card.rarity);
     }
   }
 
@@ -2455,6 +2645,11 @@
     state.v6Bonus = 0;
     state.topBonus = 0;
     state.dice = false;
+    state.curses = 0;
+    state.scoreMult = 1;
+    state.selfEat = false;
+    state.selfEatUpT = 0;
+    state.selfEatLossT = 0;
     state.combo = 0;
     state.comboTimer = 0;
     state.comboWindow = COMBO_WINDOW;
@@ -2478,6 +2673,7 @@
     hideToast();
     paintShield(false);
     paintCrit(false);
+    paintCurse(false);
     paintCombo(false);
     paintUlt();
     paintBuffs();
@@ -3035,6 +3231,20 @@
     } else if (state.echoTimer > 0) {
       state.echoTimer -= dt;
       if (state.echoTimer <= 0) state.echoTimer = 0;
+    }
+
+    /* 自噬（恶魔交易）：每 4 秒升最小一颗并 +1 连击；每 12 秒扣当前分数 4% */
+    if (state.selfEat) {
+      state.selfEatUpT += dt;
+      if (state.selfEatUpT >= 4) {
+        state.selfEatUpT -= 4;
+        if (selfEatUpgrade()) addCombo(1);
+      }
+      state.selfEatLossT += dt;
+      if (state.selfEatLossT >= 12) {
+        state.selfEatLossT -= 12;
+        selfEatTax();
+      }
     }
 
     /* 延迟空投（双生掉落的补落） */
