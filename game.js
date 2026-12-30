@@ -46,8 +46,8 @@
   const COMBO_STEP   = 0.12; // 每层连击加成（余韵可提到 0.18）
   const COMBO_CAP    = 8;    // 连击加成最多按 8 层算
   const ULT_MAX      = 100;  // 必杀能量上限
-  const ULT_TIME     = 8;    // 奶蛙风暴持续秒数
-  const ULT_GAIN     = 0.25; // 风暴期间合成分数加成（超载后 0.5）
+  const ULT_TIME     = 10;   // 奶蛙风暴持续秒数
+  const ULT_GAIN     = 0.25; // 遗留常量（未使用）：风暴期间分数倍率现为 ×1.5，风暴超频后 ×2
   const MERGE_PAD = 0.8;     // 合成判定的接触容差（px）
 
   /* —— Q 弹手感 —— */
@@ -562,7 +562,7 @@
     /* —— 必杀能量 —— */
     energy: 0,
     energyMul: 1,
-    ultTier: 0,            // 0: 风暴 ×1.25；1: 超载后 ×1.5
+    ultTier: 0,            // 0: 风暴 ×1.5；1: 风暴超频后 ×2
     ultEcho: false,        // 余震
     ultTimer: 0,
     echoTimer: 0,
@@ -905,7 +905,7 @@
         bumpCombo();
         baseGain *= comboMult();
         /* 必杀风暴 / 余震乘区 */
-        if (state.ultTimer > 0) baseGain *= (state.ultTier ? 1.5 : 1.25);
+        if (state.ultTimer > 0) baseGain *= (state.ultTier ? 2 : 1.5);
         if (state.echoTimer > 0) baseGain *= 1.5;
 
         /* 暴击：优先消耗保留的必暴次数，否则按概率自发触发 */
@@ -1342,8 +1342,8 @@
         Sound.bonus();
       } },
 
-    { id: 'overload', name: '超载', rarity: 'r', max: 1,
-      desc: '能量槽立刻充满', extra: '大招风暴倍率 1.25 → 1.5',
+    { id: 'overload', name: '风暴超频', rarity: 'r', max: 1,
+      desc: '能量槽立刻充满', extra: '大招风暴倍率 1.5 → 2',
       apply() {
         state.ultTier = 1;
         state.energy = ULT_MAX;
@@ -1737,7 +1737,7 @@
     state.shake = Math.max(state.shake, 1.0);
     state.flash = Math.max(state.flash, 1.1);
     state.freeze = Math.max(state.freeze, FREEZE_MS / 1000);
-    showToast('⚡ 奶蛙风暴', '清掉线上奶蛙 · ' + ULT_TIME + ' 秒内合成分数 ×' + (state.ultTier ? '1.5' : '1.25'), 'e');
+    showToast('⚡ 奶蛙风暴', '清掉线上奶蛙 · ' + ULT_TIME + ' 秒内合成分数 ×' + (state.ultTier ? '2' : '1.5'), 'e');
     Sound.bonus();
     paintUlt();
     return true;
@@ -2716,6 +2716,54 @@
     drawTopPreview();
   }
 
+  /* 必杀风暴期间：投掷框四边向内散发金色光芒，随后慢慢淡出（循环脉冲） */
+  function drawUltGlow() {
+    if (state.ultTimer <= 0) return;
+    const elapsed = Math.max(0, ULT_TIME - state.ultTimer);
+    const CYCLE = 2.2;                                    /* 一次「亮起 → 向内散开 → 淡出」的周期（秒） */
+    const t = (elapsed % CYCLE) / CYCLE;                  /* 0 → 1 */
+    const fadeIn = Math.min(1, t / 0.1);                  /* 开头快速亮起 */
+    const fadeOut = Math.pow(1 - t, 1.7);                 /* 之后慢慢渐淡 */
+    const k = fadeIn * fadeOut * Math.min(1, state.ultTimer / 0.6);   /* 风暴结束前 0.6 秒整体收掉 */
+    if (k <= 0.004) return;
+    const reach = 18 + 112 * (1 - Math.pow(1 - t, 2));    /* 光向框内推进的深度（px） */
+    const a = 0.58 * k;
+    const clipR = 24 * view.dpr / view.scale;             /* 与 .stage 的 24px 圆角对齐 */
+
+    const gold = (alpha) => 'rgba(255, 187, 45, ' + alpha.toFixed(4) + ')';
+    const edgePaint = (x0, y0, x1, y1) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, gold(a));
+      g.addColorStop(0.32, gold(a * 0.5));
+      g.addColorStop(1, gold(0));
+      return g;
+    };
+
+    ctx.save();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(0, 0, W, H, clipR);
+    else ctx.rect(0, 0, W, H);
+    ctx.clip();
+
+    ctx.fillStyle = edgePaint(0, 0, 0, reach);
+    ctx.fillRect(0, 0, W, reach);
+    ctx.fillStyle = edgePaint(0, H, 0, H - reach);
+    ctx.fillRect(0, H - reach, W, reach);
+    ctx.fillStyle = edgePaint(0, 0, reach, 0);
+    ctx.fillRect(0, 0, reach, H);
+    ctx.fillStyle = edgePaint(W, 0, W - reach, 0);
+    ctx.fillRect(W - reach, 0, reach, H);
+
+    /* 贴边金线：让「框在发光」更明确，随脉冲一起亮起、淡出 */
+    ctx.strokeStyle = gold(Math.min(1, a * 1.25));
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(1.5, 1.5, W - 3, H - 3, Math.max(0, clipR - 1.5));
+    else ctx.rect(1.5, 1.5, W - 3, H - 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawTopPreview() {
     /* 棋盘右上角永远显示「下一个」——当前那颗在准星位置上画着，别搞混 */
     const tier = state.next;
@@ -2853,6 +2901,7 @@
     drawAim();
     /* 定格期间把特效的 dt 也压成 0，让它跟世界一起停住 */
     drawEffects(state.freeze > 0 ? 0 : dt);
+    drawUltGlow();               /* 必杀风暴期间：投掷框金色内光 */
 
     if (state.flash > 0) {
       ctx.save();
