@@ -124,6 +124,9 @@
   const startBtn      = document.getElementById('startBtn');
   const startHintEl   = document.getElementById('startHint');
   const startSettingsBtn = document.getElementById('startSettingsBtn');
+  const schoolModal   = document.getElementById('schoolModal');
+  const schoolCloseBtn = document.getElementById('schoolClose');
+  const schoolBtns    = Array.prototype.slice.call(document.querySelectorAll('#schoolModal .school-card'));
   const overlayEl     = document.getElementById('overlay');
   const revivePromptEl = document.getElementById('revivePrompt');
   const overPanelEl    = document.getElementById('overPanel');
@@ -525,6 +528,7 @@
     pendingCards: 0,       // 等待弹出的卡牌数（一次得分可能跨过多个阈值）
     paused: false,         // 三选一弹窗打开中：整局冻结
     onStart: true,         // 停在开始页：屏蔽投放 / 快捷键，点「开始游戏」后置 false
+    school: 'combo',       // 本局流派：combo 疾风连击 / storm 雷霆必杀 / demon 深渊恶魔（开始页选择）
     dropFloor: 0,          // 掉落池最低阶（重装空投）
     comboMul: 1,           // 合成分数倍率（连锁计分）
     greed: false,          // 贪婪契约：所有得分 ×1.5
@@ -564,6 +568,7 @@
     /* —— 连击 —— */
     combo: 0,
     comboTimer: 0,
+    comboEchoCd: 0,        // 连击流「余音」冷却秒数
     comboWindow: COMBO_WINDOW,
     comboStep: COMBO_STEP,
     chainBlast: false,     // 连锁反应：连击 ≥4 时每次合成清掉最小 1 颗 +12 分
@@ -922,7 +927,7 @@
         bumpCombo();
         baseGain *= comboMult();
         /* 必杀风暴 / 余震乘区 */
-        if (state.ultTimer > 0) baseGain *= (state.ultTier ? 2 : 1.5);
+        if (state.ultTimer > 0) baseGain *= ultMultiplier();
         if (state.echoTimer > 0) baseGain *= 1.5;
 
         /* 暴击：优先消耗保留的必暴次数，否则按概率自发触发 */
@@ -1238,9 +1243,9 @@
       } },
 
     { id: 'revive_deal', name: '复活折扣', rarity: 'r', max: 1,
-      desc: '+1 枚复活币', extra: '复活币门槛 3000 → 2000 分',
+      desc: '+1 枚复活币', extra: '复活币门槛 −1000 分',
       apply() {
-        state.reviveStep = 2000;
+        state.reviveStep = Math.max(1000, state.reviveStep - 1000);
         state.reviveGiven = Math.floor(state.score / state.reviveStep);
         state.revives += 1;
         paintRevives(true);
@@ -1336,10 +1341,10 @@
       } },
 
     { id: 'aftertaste', name: '余韵', rarity: 'r', max: 1,
-      desc: '连击 +1', extra: '连击窗口 1.4→2.2 秒，每层加成 12%→18%',
+      desc: '连击 +1', extra: '连击窗口 +0.8 秒，每层连击 +6%',
       apply() {
         state.comboWindow += 0.8;
-        state.comboStep = 0.18;
+        state.comboStep = Math.round((state.comboStep + 0.06) * 100) / 100;
         addCombo(1);
         state.flash = Math.max(state.flash, 0.4);
       } },
@@ -1363,7 +1368,7 @@
       } },
 
     { id: 'overload', name: '风暴超频', rarity: 'r', max: 1,
-      desc: '能量槽立刻充满', extra: '大招风暴倍率 1.5 → 2',
+      desc: '能量槽立刻充满', extra: '大招风暴倍率 +0.5',
       apply() {
         state.ultTier = 1;
         state.energy = ULT_MAX;
@@ -1543,7 +1548,7 @@
           burst(W / 2, 260, 4, 30, 340);
           Sound.bonus();
         } else {
-          const loss = Math.round(before * 0.3);
+          const loss = Math.round(before * 0.3 * lossScale());
           state.score = before - loss;
           if (scoreEl) { scoreEl.textContent = state.score; bump(scoreEl); }
           state.flash = Math.max(state.flash, 0.5);
@@ -1605,13 +1610,13 @@
         dropBonusBall(W / 2, 4);
         parts.push('落 奶蛙 v5');
       } else {
-        const loss = Math.round(state.score * 0.1);
+        const loss = Math.round(state.score * 0.1 * lossScale());
         if (loss > 0) {
           state.score -= loss;
           if (scoreEl) { scoreEl.textContent = state.score; bump(scoreEl); }
           state.floats.push({ x: W / 2, y: 270, text: '🎰 −' + loss, life: 1.6, big: true });
         }
-        parts.push('分数 −10%' + (loss > 0 ? '（−' + loss + '）' : ''));
+        parts.push('分数 −' + (Math.round(10 * lossScale() * 10) / 10) + '%' + (loss > 0 ? '（−' + loss + '）' : ''));
       }
     }
     return parts.length ? '🎰 轮盘：' + parts.join('；') : '';
@@ -1749,7 +1754,8 @@
   }
 
   function selfEatTax() {
-    const loss = Math.min(state.score, Math.max(30, Math.round(state.score * 0.04)));
+    let loss = Math.min(state.score, Math.max(30, Math.round(state.score * 0.04)));
+    if (state.school === 'demon') loss = Math.min(state.score, Math.round(loss * 0.75));   /* 恶魔流：扣分 −25% */
     if (loss <= 0) return;
     state.score -= loss;
     if (scoreEl) { scoreEl.textContent = state.score; bump(scoreEl); }
@@ -1813,11 +1819,22 @@
     }
   }
 
+  function curseCap() {
+    return state.school === 'demon' ? 4 : 3;      /* 恶魔流：诅咒上限 4 层 */
+  }
+
   function applyCurse(delta) {
-    state.curses = Math.max(0, Math.min(3, state.curses + delta));
+    const before = state.curses;
+    state.curses = Math.max(0, Math.min(curseCap(), state.curses + delta));
+    const added = state.curses - before;
     /* 每层诅咒：所有得分 +20%（addScore 里算），越线判负时长 −0.15 秒 */
     state.overLimit = Math.max(0.6, OVER_LIMIT - state.curses * 0.15);
     paintCurse(true);
+    /* 恶魔流「深渊账簿」：每新增 1 层诅咒 +60 分、+10 能量 */
+    if (added > 0 && state.school === 'demon') {
+      addScore(60 * added, W / 2, 280, '📒 +' + (60 * added), true);
+      addEnergy(10 * added);
+    }
   }
 
   /* —— 连击 —— */
@@ -1870,8 +1887,22 @@
 
   function addEnergy(v) {
     if (state.over) return;
-    state.energy = Math.min(ULT_MAX, state.energy + v * state.energyMul);
+    let mul = state.energyMul;
+    /* 雷霆流「风暴回路」：风暴期间合成获得的能量再 +50% */
+    if (state.school === 'storm' && state.ultTimer > 0) mul *= 1.5;
+    state.energy = Math.min(ULT_MAX, state.energy + v * mul);
     paintUlt(false);
+  }
+
+  /* —— 流派辅助 —— */
+  function ultDuration() {                         /* 雷霆流：风暴 +2 秒（10 → 12） */
+    return ULT_TIME + (state.school === 'storm' ? 2 : 0);
+  }
+  function ultMultiplier() {                       /* 雷霆流：风暴倍率 +0.25（1.5/2 → 1.75/2.25） */
+    return (state.ultTier ? 2 : 1.5) + (state.school === 'storm' ? 0.25 : 0);
+  }
+  function lossScale() {                           /* 恶魔流：扣分效果 −25% */
+    return state.school === 'demon' ? 0.75 : 1;
   }
 
   function paintUlt() {
@@ -1892,13 +1923,16 @@
     }
     clearAboveDanger();
     dropBonusBall(W / 2, 5);            /* 落下一颗 奶蛙 v6 */
-    state.ultTimer = ULT_TIME;
+    const dur = ultDuration();
+    state.ultTimer = dur;
     if (state.ultEcho) state.echoPending = true;
     state.shake = Math.max(state.shake, 1.0);
     state.flash = Math.max(state.flash, 1.1);
     state.freeze = Math.max(state.freeze, FREEZE_MS / 1000);
-    showToast('⚡ 奶蛙风暴', '清掉线上奶蛙 · ' + ULT_TIME + ' 秒内合成分数 ×' + (state.ultTier ? '2' : '1.5'), 'e');
+    showToast('⚡ 奶蛙风暴', '清掉线上奶蛙 · ' + dur + ' 秒内合成分数 ×' + ultMultiplier(), 'e');
     Sound.bonus();
+    /* 雷霆流「风暴回路」：释放风暴后立刻返还 20 能量 */
+    if (state.school === 'storm') state.energy = Math.min(ULT_MAX, state.energy + 20);
     paintUlt();
     return true;
   }
@@ -2008,7 +2042,8 @@
      前两次选卡不出；必须还有可用、且不在当前三张里的带代价卡。 */
   function rollDemonRoom(options) {
     if (state.cardsOffered <= 2) return null;
-    if (Math.random() >= 0.10) return null;
+    const chance = state.school === 'demon' ? 0.20 : 0.10;   /* 恶魔流：恶魔房概率翻倍 */
+    if (Math.random() >= chance) return null;
     const used = {};
     for (let i = 0; i < options.length; i++) used[options[i].id] = true;
     const pool = CARDS.filter((c) => c.cost && cardAvailable(c, used));
@@ -2042,7 +2077,9 @@
       /警戒线上移\s*\d+px/g,
       /投放冷却\s*−\d+ms/g,
       /复活币门槛\s*\d+\s*→\s*\d+\s*分/g,
+      /复活币门槛\s*−\d+\s*分/g,
       /大招风暴倍率\s*[\d.]+\s*→\s*[\d.]+/g,
+      /大招风暴倍率\s*\+\d+(?:\.\d+)?/g,
       /连击窗口\s*[\d.]+\s*→\s*[\d.]+\s*秒[，,]\s*每层加成\s*\d+%→\d+%/g,
       /暴击倍率\s*×\d+\s*→\s*×\d+/g,
       /之后所有暴击永久变为\s*×\d+/g,
@@ -2308,6 +2345,13 @@
     state.buffs[card.id] = ownedStacks(card.id) + 1;
     card.apply();
     state.lastCardId = card.id;      /* 「回响」在 apply 里读的是上一张，所以写在后面 */
+    /* 恶魔流「深渊账簿」：选中任意带「代价」的卡牌 → +80 分、+15 能量、+1 次重抽 */
+    if (state.school === 'demon' && card.cost) {
+      addScore(80, W / 2, 300, '📒 +80', true);
+      addEnergy(15);
+      state.rerollsLeft += 1;
+      paintCardFoot();
+    }
     paintBuffs();
   }
 
@@ -2530,9 +2574,35 @@
    * ------------------------------------------------------- */
   let startPending = false;
 
+  function openSchoolPick() {
+    if (!schoolModal || !state.onStart) return;
+    schoolModal.classList.add('show');
+    schoolModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeSchoolPick() {
+    if (!schoolModal) return;
+    schoolModal.classList.remove('show');
+    schoolModal.setAttribute('aria-hidden', 'true');
+  }
+
+  /* 选好流派后真正开局（此时音频已在开始按钮的 click 里解锁好） */
+  function chooseSchool(id) {
+    if (!state.onStart || (id !== 'combo' && id !== 'storm' && id !== 'demon')) return;
+    state.school = id;
+    closeSchoolPick();
+    hideStartScreen();
+    reset();                 /* reset 会按 state.school 套用流派固有属性，并把 paused 放回 false */
+    Sound.card();
+    scheduleV10Load();       /* v10 笑声趁空闲开始加载（不占首屏） */
+    scheduleComboLoad();     /* 连击 15 音效很小（约 13 KB），开局也顺手预载 */
+    if (startHintEl) startHintEl.textContent = '点击选择流派后立刻开始游戏';
+  }
+
   function showStartScreen() {
     state.onStart = true;
     state.paused = true;
+    closeSchoolPick();
     if (overlayEl) overlayEl.classList.remove('show');
     if (revivePromptEl) revivePromptEl.hidden = true;
     if (overPanelEl) overPanelEl.hidden = false;
@@ -2540,7 +2610,7 @@
       startScreenEl.classList.add('show');
       startScreenEl.setAttribute('aria-hidden', 'false');
     }
-    if (startHintEl) startHintEl.textContent = '点击后立刻开始游戏';
+    if (startHintEl) startHintEl.textContent = '点击选择流派后立刻开始游戏';
   }
 
   function hideStartScreen() {
@@ -2554,6 +2624,7 @@
   /* 游戏结束 → 回到开始页：清掉这一局（分数、构筑、棋盘），再显示开始页 */
   function enterStartScreen() {
     Sound.stopAllClips();
+    closeSchoolPick();
     reset();
     showStartScreen();
   }
@@ -2564,12 +2635,7 @@
     try { Sound.unlock(); } catch (e) { /* 忽略 */ }
     const finish = () => {
       startPending = false;
-      hideStartScreen();
-      reset();                 /* reset 里 closeCardPick 会把 paused 放回 false */
-      Sound.card();            /* 确认音：听见「叮」说明音效已就绪 */
-      scheduleV10Load();       /* v10 笑声趁空闲开始加载（不占首屏） */
-      scheduleComboLoad();     /* 连击 15 音效很小（约 13 KB），开局也顺手预载 */
-      if (startHintEl) startHintEl.textContent = '点击后立刻开始游戏';
+      openSchoolPick();        /* 声音就绪 → 弹出流派三选一，选完立刻开局 */
     };
     const c = Sound.ctx;
     if (!c || c.state === 'running') { finish(); return; }
@@ -2591,6 +2657,29 @@
       startPending = false;
       if (startHintEl) startHintEl.textContent = '声音还没开启，请再点一次「开始游戏」';
     }, 600);
+  }
+
+  /* 流派固有属性：每次 reset 在基础值之上套用（局内重开会保留当前流派） */
+  function applySchoolBase() {
+    const sc = state.school;
+    if (sc === 'combo') {
+      /* 疾风 · 连击流：更容易续连击，但大招来得慢 */
+      state.comboWindow = Math.round((COMBO_WINDOW + 0.30) * 100) / 100;   /* 1.4 → 1.7 秒 */
+      state.comboStep = Math.round((COMBO_STEP + 0.02) * 100) / 100;       /* 每层 12% → 14% */
+      state.dropMs = Math.max(220, Math.round(DROP_MS * 0.85));            /* 投放冷却 −15% */
+      state.energyMul = Math.round(state.energyMul * 0.8 * 100) / 100;     /* 大招能量 −20% */
+    } else if (sc === 'storm') {
+      /* 雷霆 · 必杀流：开局带能量、风暴更长更强，但连击更短更低 */
+      state.comboWindow = Math.round((COMBO_WINDOW - 0.25) * 100) / 100;   /* 1.4 → 1.15 秒 */
+      state.comboStep = Math.round((COMBO_STEP - 0.02) * 100) / 100;       /* 每层 12% → 10% */
+      state.energy = 30;                                                   /* 初始能量 +30 */
+      state.energyMul = Math.round(state.energyMul * 1.25 * 100) / 100;    /* 能量获取 +25% */
+    } else if (sc === 'demon') {
+      /* 深渊 · 恶魔流：高风险高回报 */
+      state.reviveStep = 4000;                                             /* 复活币门槛 3000 → 4000 */
+      state.curses = 1;                                                    /* 开局 1 层诅咒 */
+      state.overLimit = Math.max(0.6, OVER_LIMIT - state.curses * 0.15);   /* 1.5 → 1.35 秒 */
+    }
   }
 
   function reset() {
@@ -2652,6 +2741,7 @@
     state.selfEatLossT = 0;
     state.combo = 0;
     state.comboTimer = 0;
+    state.comboEchoCd = 0;
     state.comboWindow = COMBO_WINDOW;
     state.comboStep = COMBO_STEP;
     state.chainBlast = false;
@@ -2670,6 +2760,7 @@
     state.echoPending = false;
     state.critMult = 4;
     state.goldBonus = 0;
+    applySchoolBase();
     hideToast();
     paintShield(false);
     paintCrit(false);
@@ -3008,7 +3099,7 @@
      黄色与浅金色光带交替渐变，沿边框顺时针旋转；框内侧另有一层柔和的向内金色底光。 */
   function drawUltGlow() {
     if (state.ultTimer <= 0) return;
-    const elapsed = Math.max(0, ULT_TIME - state.ultTimer);
+    const elapsed = Math.max(0, ultDuration() - state.ultTimer);
     const fade = Math.min(1, state.ultTimer / 0.6) * Math.min(1, elapsed / 0.22);   /* 开头淡入、结束前 0.6 秒收掉 */
     if (fade <= 0.01) return;
 
@@ -3208,12 +3299,26 @@
       if (state.cooldown <= 0) state.ready = true;
     }
 
-    /* 连击窗口倒数：超时清空连击 */
+    /* 连击流「余音」冷却 */
+    if (state.comboEchoCd > 0) state.comboEchoCd = Math.max(0, state.comboEchoCd - dt);
+
+    /* 连击窗口倒数：超时清空连击（连击流 ≥8 层时触发「余音」保留 25%） */
     if (state.comboTimer > 0) {
       state.comboTimer -= dt;
       if (state.comboTimer <= 0) {
         state.comboTimer = 0;
-        if (state.combo > 0) { state.combo = 0; paintCombo(false); }
+        if (state.combo > 0) {
+          if (state.school === 'combo' && state.combo >= 8 && state.comboEchoCd <= 0) {
+            const keep = Math.max(1, Math.floor(state.combo * 0.25));
+            state.combo = keep;
+            state.comboEchoCd = 12;
+            paintCombo(true);
+            state.floats.push({ x: W / 2, y: 260, text: '🌪 余音 ×' + keep, life: 1.4 });
+          } else {
+            state.combo = 0;
+            paintCombo(false);
+          }
+        }
       }
     }
 
@@ -3620,8 +3725,15 @@
     /* 越线那一屏的两个按钮 */
     if (reviveBtn) reviveBtn.addEventListener('click', revive);
     if (giveUpBtn) giveUpBtn.addEventListener('click', settle);
-    /* 开始页按钮：唯一入口，click 里解锁音频后才开局 */
+    /* 开始页按钮：唯一入口，click 里解锁音频后弹出流派选择 */
     if (startBtn) startBtn.addEventListener('click', onStartClick);
+    /* 流派选择弹窗：点流派卡直接开局；✕ / 点背景回开始页 */
+    if (schoolCloseBtn) schoolCloseBtn.addEventListener('click', closeSchoolPick);
+    if (schoolModal) schoolModal.addEventListener('click', (e) => { if (e.target === schoolModal) closeSchoolPick(); });
+    schoolBtns.forEach((btn) => btn.addEventListener('click', () => chooseSchool(btn.dataset.school)));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && schoolModal && schoolModal.classList.contains('show')) closeSchoolPick();
+    });
 
     loadBlur();             // 占位图是内联的，尽早开始解码（解码完会重画预览，不闪圆水果）
     reset();

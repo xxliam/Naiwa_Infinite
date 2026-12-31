@@ -31,7 +31,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶蛙：无限火力 · 奶蛙肉鸽合成小游戏</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 
@@ -45,11 +45,11 @@
     <p class="start-sub">撞出神奶蛙 · 肉鸽三选一 · 越合越炸裂</p>
     <ul class="start-points">
       <li>两只奶蛙相撞升级，一路合到神奶蛙</li>
-      <li>44 张增强卡牌三选一 · 连击叠倍率</li>
-      <li>必杀风暴 · 金奶蛙 · 复活币</li>
+      <li>开局三流派任选 · 44 张增强卡牌三选一</li>
+      <li>连击叠倍率 · 必杀风暴 · 金奶蛙</li>
     </ul>
     <button class="start-btn" id="startBtn" type="button">▶ 开始游戏</button>
-    <p class="start-note" id="startHint">点击后立刻开始游戏</p>
+    <p class="start-note" id="startHint">点击选择流派后立刻开始游戏</p>
   </div>
 
   <!-- 开始页圆钮：左设置 / 右作者，弹出与游戏中相同的弹窗 -->
@@ -63,6 +63,57 @@
       <span class="start-tool-label" aria-hidden="true">作者</span>
     </div>
   </div>
+  </div>
+</div>
+
+<!-- ===== 流派选择弹窗（开始页点「开始游戏」并解锁音频后出现） ===== -->
+<div class="modal" id="schoolModal" aria-hidden="true" role="dialog" aria-labelledby="schoolTitle">
+  <div class="modal-card school-card-modal">
+    <header class="modal-head">
+      <h2 id="schoolTitle">🌪️ 选择你的流派</h2>
+      <button class="icon-btn" id="schoolClose" type="button" aria-label="返回">✕</button>
+    </header>
+    <p class="school-sub">开局三选一 · 流派只在本局生效 · 所有流派都能抽到全部 44 张卡牌</p>
+    <div class="school-cards">
+      <button class="school-card school-combo" type="button" data-school="combo">
+        <span class="school-ico" aria-hidden="true">🌪️</span>
+        <span class="school-name">疾风 · 连击流</span>
+        <span class="school-line">只要节奏不断，分数就停不下来</span>
+        <span class="school-attrs">
+          <span class="school-good">连击窗口 +0.3 秒</span>
+          <span class="school-good">每层连击 +14%</span>
+          <span class="school-good">投放冷却 −15%</span>
+          <span class="school-bad">大招能量 −20%</span>
+        </span>
+        <span class="school-perk">专属「余音」：连击 ≥8 断连时保留 25% 层数（冷却 12 秒）</span>
+      </button>
+      <button class="school-card school-storm" type="button" data-school="storm">
+        <span class="school-ico" aria-hidden="true">⚡</span>
+        <span class="school-name">雷霆 · 必杀流</span>
+        <span class="school-line">让奶蛙风暴一轮接一轮</span>
+        <span class="school-attrs">
+          <span class="school-good">开局 30 能量</span>
+          <span class="school-good">能量获取 +25%</span>
+          <span class="school-good">风暴 12 秒 · 倍率 ×1.75 / 2.25</span>
+          <span class="school-bad">连击窗口 −0.25 秒</span>
+          <span class="school-bad">每层连击 −2%</span>
+        </span>
+        <span class="school-perk">专属「风暴回路」：开大立刻返还 20 能量；风暴期间合成能量 +50%</span>
+      </button>
+      <button class="school-card school-demon" type="button" data-school="demon">
+        <span class="school-ico" aria-hidden="true">😈</span>
+        <span class="school-name">深渊 · 恶魔流</span>
+        <span class="school-line">把诅咒和代价变成筹码</span>
+        <span class="school-attrs">
+          <span class="school-bad">开局 1 层诅咒</span>
+          <span class="school-good">诅咒上限 4 层</span>
+          <span class="school-good">恶魔房 20%</span>
+          <span class="school-bad">复活币门槛 4000 分</span>
+          <span class="school-good">扣分 −25%</span>
+        </span>
+        <span class="school-perk">专属「深渊账簿」：新增诅咒 +60 分 +10 能量；选带代价卡 +80 分 +15 能量 +1 重抽</span>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -338,7 +389,7 @@
 <script src="assets/naiwa/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/naiwa/blur.js"></script>
-<script src="game.js?v=31"></script>
+<script src="game.js?v=32"></script>
 <!-- 作者简介 -->
 <script src="about.js?v=3"></script>
 </body>
