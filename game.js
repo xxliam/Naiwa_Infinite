@@ -2911,9 +2911,9 @@
   function drawBoard() {
     /* 背景 */
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#ffffff');
-    bg.addColorStop(0.55, '#f5f9ff');
-    bg.addColorStop(1, '#e8f0fb');
+    bg.addColorStop(0, '#fffefb');
+    bg.addColorStop(0.55, '#fcf7ec');
+    bg.addColorStop(1, '#f7eed9');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
@@ -2926,7 +2926,7 @@
 
     /* 内壁阴影 */
     ctx.save();
-    ctx.strokeStyle = 'rgba(15,23,42,.10)';
+    ctx.strokeStyle = 'rgba(60,48,30,.10)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(WALL, 0);
@@ -2945,7 +2945,7 @@
     ctx.lineWidth = pulsing ? 3.5 : 2;
     ctx.strokeStyle = (danger || pulsing)
       ? 'rgba(255,59,48,' + (0.55 + 0.45 * Math.abs(Math.sin(nowMs / 140))) + ')'
-      : 'rgba(100,116,139,.40)';
+      : 'rgba(122,105,80,.42)';
     ctx.beginPath();
     ctx.moveTo(WALL, state.dangerY);
     ctx.lineTo(W - WALL, state.dangerY);
@@ -2965,7 +2965,7 @@
       /* 地面投影 */
       ctx.save();
       ctx.globalAlpha = 0.16;
-      ctx.fillStyle = '#1e293b';
+      ctx.fillStyle = '#3a2e1c';
       ctx.beginPath();
       ctx.ellipse(b.x, H - WALL - 1, b.r * 0.86, Math.max(3, b.r * 0.17), 0, 0, Math.PI * 2);
       ctx.fill();
@@ -3029,7 +3029,7 @@
       ctx.save();
       ctx.setLineDash([5, 8]);
       ctx.lineWidth = 1.6;
-      ctx.strokeStyle = 'rgba(0,121,234,.32)';
+      ctx.strokeStyle = 'rgba(214,138,0,.35)';
       ctx.beginPath();
       ctx.moveTo(x, DROP_Y + r + 4);
       ctx.lineTo(x, H - WALL);
@@ -3086,7 +3086,7 @@
       ctx.lineWidth = big ? 9 : 4;
       ctx.strokeStyle = 'rgba(255,255,255,.95)';
       ctx.strokeText(f.text, f.x, f.y);
-      ctx.fillStyle = big ? '#0066cc' : '#0a8cff';
+      ctx.fillStyle = big ? '#a86a00' : '#d98e00';
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.globalAlpha = 1;
@@ -3237,7 +3237,7 @@
     ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(100,107,120,.90)';
+    ctx.fillStyle = 'rgba(111,106,96,.90)';
     ctx.fillText('下一个', x - r - 10, y);
     ctx.restore();
 
