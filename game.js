@@ -2911,9 +2911,9 @@
   function drawBoard() {
     /* 背景 */
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#fffaf0');
-    bg.addColorStop(0.55, '#fff2dc');
-    bg.addColorStop(1, '#ffe7c6');
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(0.55, '#f5f9ff');
+    bg.addColorStop(1, '#e8f0fb');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
@@ -2926,7 +2926,7 @@
 
     /* 内壁阴影 */
     ctx.save();
-    ctx.strokeStyle = 'rgba(196,150,100,.35)';
+    ctx.strokeStyle = 'rgba(15,23,42,.10)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(WALL, 0);
@@ -2944,8 +2944,8 @@
     ctx.setLineDash([9, 9]);
     ctx.lineWidth = pulsing ? 3.5 : 2;
     ctx.strokeStyle = (danger || pulsing)
-      ? 'rgba(255,72,72,' + (0.55 + 0.45 * Math.abs(Math.sin(nowMs / 140))) + ')'
-      : 'rgba(226,152,120,.42)';
+      ? 'rgba(255,59,48,' + (0.55 + 0.45 * Math.abs(Math.sin(nowMs / 140))) + ')'
+      : 'rgba(100,116,139,.40)';
     ctx.beginPath();
     ctx.moveTo(WALL, state.dangerY);
     ctx.lineTo(W - WALL, state.dangerY);
@@ -2965,7 +2965,7 @@
       /* 地面投影 */
       ctx.save();
       ctx.globalAlpha = 0.16;
-      ctx.fillStyle = '#7a4a1e';
+      ctx.fillStyle = '#1e293b';
       ctx.beginPath();
       ctx.ellipse(b.x, H - WALL - 1, b.r * 0.86, Math.max(3, b.r * 0.17), 0, 0, Math.PI * 2);
       ctx.fill();
@@ -3029,7 +3029,7 @@
       ctx.save();
       ctx.setLineDash([5, 8]);
       ctx.lineWidth = 1.6;
-      ctx.strokeStyle = 'rgba(200,140,90,.45)';
+      ctx.strokeStyle = 'rgba(0,121,234,.32)';
       ctx.beginPath();
       ctx.moveTo(x, DROP_Y + r + 4);
       ctx.lineTo(x, H - WALL);
@@ -3086,7 +3086,7 @@
       ctx.lineWidth = big ? 9 : 4;
       ctx.strokeStyle = 'rgba(255,255,255,.95)';
       ctx.strokeText(f.text, f.x, f.y);
-      ctx.fillStyle = big ? '#e8342f' : '#f4623a';
+      ctx.fillStyle = big ? '#0066cc' : '#0a8cff';
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.globalAlpha = 1;
@@ -3237,7 +3237,7 @@
     ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(150,110,80,.85)';
+    ctx.fillStyle = 'rgba(100,107,120,.90)';
     ctx.fillText('下一个', x - r - 10, y);
     ctx.restore();
 
