@@ -1268,46 +1268,73 @@ body {
 .card-foot .btn { flex: 0 0 auto; padding: 8px 12px; font-size: 12.5px; }
 
 @media (max-width: 620px) {
-  .modal-card.card-modal-card { padding: 14px; }
+  /* 手机：卡牌竖排时压扁上下高度，四张（含恶魔房第 4 张黑卡）尽量一屏放完 */
+  #cardModal { padding: 10px; }
+  .modal-card.card-modal-card { padding: 10px 12px 9px; }
+  .modal-card.card-modal-card.has-demon { max-height: calc(var(--vh) - 16px); }
+  .card-head { margin-bottom: 6px; }
+  .card-head h2 { font-size: 17px; }
+  .card-sub { margin-top: 3px; font-size: 11.5px; line-height: 1.4; }
 
-  .buff-cards { grid-template-columns: 1fr; gap: 9px; }
+  .buff-cards { grid-template-columns: 1fr; gap: 6px; }
   .buff-cards.has-demon { grid-template-columns: 1fr; }
 
   .buff-card {
     min-height: 0;
-    padding: 12px 14px;
-    gap: 4px;
+    padding: 8px 11px;
+    gap: 2px;
+    border-radius: 13px;
   }
 
-  .buff-rarity { font-size: 12px; }
+  .buff-rarity { font-size: 10.5px; }
 
-  .buff-name { font-size: 19px; }
+  .buff-name { font-size: 16px; line-height: 1.2; }
 
-  .buff-desc { font-size: 15px; line-height: 1.5; }
+  .buff-desc { font-size: 13px; line-height: 1.4; }
 
-  .buff-extra { font-size: 14.5px; line-height: 1.5; }
+  .buff-extra { font-size: 12.5px; line-height: 1.4; }
 
-  .buff-cost { font-size: 14.5px; line-height: 1.5; }
+  .buff-cost { font-size: 12.5px; line-height: 1.4; }
 
-  .buff-tag { margin-right: 4px; font-size: 12px; }
+  .buff-tag { margin-right: 3px; padding: 0 4px 1px; font-size: 10.5px; }
 
-  .buff-foot { margin-top: 3px; padding-top: 0; font-size: 12px; }
+  .buff-foot { margin-top: 2px; padding-top: 0; font-size: 10.5px; }
+
+  .card-foot { gap: 5px; margin-top: 6px; }
+
+  .card-foot-note { text-align: center; font-size: 10.5px; }
 
   .card-foot-btns {
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 5px;
   }
-
-  .card-foot-note { text-align: center; }
 
   .card-foot .btn {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 44px;
+    min-height: 36px;
     padding: 0 6px;
-    font-size: 12.5px;
+    font-size: 12px;
     white-space: nowrap;
   }
+}
+
+@media (max-width: 620px) and (max-height: 700px) {
+  #cardModal { padding: 6px; }
+  .modal-card.card-modal-card { padding: 8px 10px; }
+  .card-head { margin-bottom: 4px; }
+  .card-head h2 { font-size: 16px; }
+  .card-sub { font-size: 11px; margin-top: 2px; }
+  .buff-cards { gap: 5px; }
+  .buff-card { padding: 6px 10px; }
+  .buff-rarity { font-size: 10px; }
+  .buff-name { font-size: 15px; }
+  .buff-desc { font-size: 12px; }
+  .buff-extra, .buff-cost { font-size: 11.5px; }
+  .buff-tag { font-size: 10px; }
+  .buff-foot { font-size: 10px; }
+  .card-foot { margin-top: 4px; gap: 4px; }
+  .card-foot .btn { min-height: 33px; font-size: 11.5px; }
 }
 
 /* 桌面矮窗口：面板超过视口时内部滚动，避免底部提示被裁掉 */
