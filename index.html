@@ -31,7 +31,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶蛙：无限火力 · 奶蛙肉鸽合成小游戏</title>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 
@@ -40,13 +40,11 @@
   <div class="start-wrap">
   <div class="start-card">
     <div class="start-emoji" aria-hidden="true">🐸</div>
-    <p class="start-kicker">奶蛙肉鸽合成小游戏</p>
     <div class="start-title" id="startTitle"><span>合成大奶蛙：</span><em>无限火力</em></div>
-    <p class="start-sub">撞出神奶蛙 · 肉鸽三选一 · 越合越炸裂</p>
+    <p class="start-sub">撞出神奶蛙 · 肉鸽三选一</p>
     <ul class="start-points">
       <li>两只奶蛙相撞升级，一路合到神奶蛙</li>
-      <li>开局三流派任选 · 44 张增强卡牌三选一</li>
-      <li>连击叠倍率 · 必杀风暴 · 金奶蛙</li>
+      <li>开局选流派 · 44 张卡牌三选一</li>
     </ul>
     <button class="start-btn" id="startBtn" type="button">▶ 开始游戏</button>
     <p class="start-note" id="startHint">点击选择流派后立刻开始游戏</p>
@@ -73,7 +71,7 @@
       <h2 id="schoolTitle">🌪️ 选择你的流派</h2>
       <button class="icon-btn" id="schoolClose" type="button" aria-label="返回">✕</button>
     </header>
-    <p class="school-sub">开局三选一 · 流派只在本局生效 · 所有流派都能抽到全部 44 张卡牌</p>
+    <p class="school-sub">流派本局有效 · 均可抽到全部 44 张卡牌</p>
     <div class="school-cards">
       <button class="school-card school-combo" type="button" data-school="combo">
         <span class="school-ico" aria-hidden="true">🌪️</span>
@@ -169,7 +167,7 @@
           <div class="dialog-emoji">😵</div>
           <h2>还能再救一下</h2>
           <p class="dialog-score">本局得分 <strong id="reviveScore">0</strong></p>
-          <p class="revive-hint">清掉警戒线以上的水果，接着玩</p>
+          <p class="revive-hint">清掉线上奶蛙，接着玩</p>
           <div class="dialog-actions">
             <button class="btn" id="giveUpBtn" type="button">不了，结束吧</button>
             <button class="btn btn-revive" id="reviveBtn" type="button">🪙 用一枚复活币</button>
@@ -193,7 +191,7 @@
             <button class="btn" id="aboutBtn2" type="button">👥 作者</button>
             <button class="btn btn-primary" id="restartBtn" type="button">再来一局</button>
           </div>
-          <p class="dialog-hint">点击弹窗任意处或按 R 回到开始页</p>
+          <p class="dialog-hint">点击任意处回到开始页</p>
         </div>
 
       </div>
@@ -205,7 +203,6 @@
 
     <header class="panel-head">
       <h1><span class="h1-name">合成大奶蛙：</span><span class="h1-fire">无限火力</span></h1>
-      <p class="subtitle">撞出神奶蛙 · 肉鸽三选一 · 越合越炸裂</p>
     </header>
 
     <div class="stats">
@@ -242,12 +239,8 @@
     </div>
 
     <p class="tips">
-      移动瞄准 · 点击 / 松手投放 · ←→ 微调<br>
-      空格投放 · E 必杀风暴 · R 重开<br>
-      <strong>两只奶蛙相撞升级</strong>，一路合到神奶蛙！<br>
-      分数到线<strong>三选一</strong> · 44 张卡牌 · 连击叠倍率<br>
-      可重抽 / 封禁 / 跳过 +80 · 金奶蛙<br>
-      每 3000 分一枚复活币
+      移动瞄准 · 点击投放 · ←→ 微调 · 空格投放<br>
+      E 必杀风暴 · R 重开 · 分数到线三选一
     </p>
 
   </aside>
@@ -290,8 +283,7 @@
       </section>
       <p class="about-note">本页面为学习娱乐用途的改编版，原作及素材版权归原作者 YHSome 所有。<a href="https://yhsome.github.io/BigNaiWa/" target="_blank" rel="noopener noreferrer">去玩原版 ↗</a></p>
     </div>
-    <footer class="modal-foot">
-      <span class="about-foot-note">感谢原作与每一位玩家 ❤️</span>
+    <footer class="modal-foot" style="justify-content: flex-end">
       <button class="btn" id="aboutOk" type="button">关闭</button>
     </footer>
   </div>
@@ -308,7 +300,7 @@
       <div class="setting-row">
         <div class="setting-label">
           <label for="volumeRange">音效音量</label>
-          <span class="setting-desc">拖动滑块调节，拉到最左边即静音</span>
+          <span class="setting-desc">拉到最左静音</span>
         </div>
         <span class="setting-value" id="volumeValue">80%</span>
       </div>
@@ -318,7 +310,7 @@
       <div class="settings-debug">
         <button class="btn settings-debug-btn" id="debugToggleBtn" type="button" aria-expanded="false" aria-controls="debugPanel">🔊 Debug 调试</button>
         <div class="settings-debug-panel" id="debugPanel" hidden>
-          <span class="setting-desc">选择要试听的音效（音量跟随上方滑条）：</span>
+          <span class="setting-desc">试听音效（跟随音量）</span>
           <button class="btn settings-debug-sfx" id="debugLaughBtn" type="button">😂 奶蛙 v10 大笑</button>
           <button class="btn settings-debug-sfx" id="debugGodBtn" type="button">🎵 神奶蛙音乐</button>
           <button class="btn settings-debug-sfx" id="debugComboBtn" type="button">🔥 连击 15 音效</button>
@@ -326,7 +318,7 @@
       </div>
     </div>
     <footer class="modal-foot">
-      <span class="about-foot-note">松手自动保存</span>
+      <span class="about-foot-note">自动保存</span>
       <button class="btn" id="settingsOk" type="button">完成</button>
     </footer>
   </div>
@@ -337,7 +329,7 @@
   <div class="modal-card card-modal-card">
     <header class="card-head">
       <h2 id="cardTitle">✨ 三选一增强</h2>
-      <p class="card-sub" id="cardSub">选一张，当场生效</p>
+      <p class="card-sub" id="cardSub">第 1 张 · 0 分</p>
     </header>
     <div class="buff-cards" id="buffCards">
       <button class="buff-card" type="button" data-slot="0">
@@ -375,7 +367,7 @@
       </button>
     </div>
     <footer class="card-foot">
-      <span class="card-foot-note" id="cardNote">游戏已暂停 · 选完立即生效并继续</span>
+      <span class="card-foot-note" id="cardNote">选完立即生效</span>
       <div class="card-foot-btns">
         <button class="btn" id="cardRerollBtn" type="button">重抽 · 剩 2</button>
         <button class="btn" id="cardBanBtn" type="button">封禁 · 剩 1</button>
@@ -389,7 +381,7 @@
 <script src="assets/naiwa/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/naiwa/blur.js"></script>
-<script src="game.js?v=34"></script>
+<script src="game.js?v=35"></script>
 <!-- 作者简介 -->
 <script src="about.js?v=3"></script>
 </body>

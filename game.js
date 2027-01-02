@@ -2211,7 +2211,7 @@
   function paintCardSub(options) {
     if (!cardSub) return;
     const demon = !!(options && options.length > 3);
-    cardSub.textContent = '第 ' + state.cardsOffered + ' 张 · 当前 ' + state.score + ' 分 · 选一张当场生效' + (demon ? ' · 😈 恶魔房开启' : '');
+    cardSub.textContent = '第 ' + state.cardsOffered + ' 张 · ' + state.score + ' 分' + (demon ? ' · 😈 恶魔房' : '');
   }
 
   function paintCardFoot() {
@@ -2226,7 +2226,7 @@
     if (cardNote) {
       cardNote.textContent = banMode
         ? '🚫 点一张卡牌封禁：本局不再出现'
-        : '游戏已暂停 · 选完立即生效并继续';
+        : '选完立即生效';
     }
   }
 
